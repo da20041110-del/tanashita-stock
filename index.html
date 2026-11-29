@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#172b4d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="棚下在庫管理">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+<title>棚下在庫管理｜伊達店</title>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><img src="./icon.svg" alt=""><div><strong>棚下在庫管理</strong><small>伊達店</small></div></div>
+  <span class="status">準備中</span>
+</header>
+<main id="app">
+  <section class="welcome"><p class="eyebrow">DATE STORE</p><h1>棚下在庫を、<br>かんたん管理。</h1><p>入庫・出庫・在庫確認をここから。</p></section>
+  <section id="home" class="screen active">
+    <div class="menu-grid">
+      <button class="menu-card primary" data-screen="in"><span class="menu-icon">＋</span><b>入庫</b><small>棚下に商品を追加</small></button>
+      <button class="menu-card" data-screen="out"><span class="menu-icon">－</span><b>出庫</b><small>棚下から商品を取り出す</small></button>
+      <button class="menu-card" data-screen="product"><span class="menu-icon">⌕</span><b>商品から探す</b><small>POS・商品名で検索</small></button>
+      <button class="menu-card" data-screen="shelf"><span class="menu-icon">▤</span><b>棚下番号から探す</b><small>No.01〜No.79</small></button>
+      <button class="menu-card wide" data-screen="all"><span class="menu-icon">▦</span><span><b>全棚下・在庫一覧</b><small>棚ごとの在庫を確認</small></span><span class="chevron">›</span></button>
+    </div>
+    <p class="notice"><b>現在は画面準備中です</b><br>共有データベース接続後に在庫の登録・更新ができるようになります。</p>
+  </section>
+
+  <section id="in" class="screen">
+    <button class="back" data-screen="home">‹ ホーム</button><h2>入庫</h2>
+    <p class="muted">入庫する商品と棚下番号、数量を入力します。</p>
+    <form class="entry-form" data-kind="入庫">
+      <label>POS（13桁）<input name="pos" inputmode="numeric" maxlength="13" placeholder="POSを入力" required></label>
+      <label>商品名 <input name="name" placeholder="商品名（マスタ接続後に自動表示）"></label>
+      <label>棚下番号<select name="shelf" required><option value="">棚下番号を選択</option></select></label>
+      <label>数量<input name="qty" type="number" min="1" step="1" inputmode="numeric" placeholder="数量" required></label>
+      <button class="submit" type="button" disabled>データベース接続後に利用できます</button>
+    </form>
+  </section>
+  <section id="out" class="screen">
+    <button class="back" data-screen="home">‹ ホーム</button><h2>出庫</h2>
+    <p class="muted">出庫する商品と棚下番号、数量を入力します。</p>
+    <form class="entry-form" data-kind="出庫">
+      <label>POS（13桁）<input name="pos" inputmode="numeric" maxlength="13" placeholder="POSを入力" required></label>
+      <label>商品名 <input name="name" placeholder="商品名（マスタ接続後に自動表示）"></label>
+      <label>棚下番号<select name="shelf" required><option value="">棚下番号を選択</option></select></label>
+      <label>数量<input name="qty" type="number" min="1" step="1" inputmode="numeric" placeholder="数量" required></label>
+      <button class="submit" type="button" disabled>データベース接続後に利用できます</button>
+    </form>
+  </section>
+  <section id="product" class="screen">
+    <button class="back" data-screen="home">‹ ホーム</button><h2>商品から探す</h2>
+    <label class="search-label">POS・商品名<input id="productQuery" placeholder="POSまたは商品名を入力"></label>
+    <p class="empty">商品マスタ接続後に検索できます。</p>
+  </section>
+  <section id="shelf" class="screen">
+    <button class="back" data-screen="home">‹ ホーム</button><h2>棚下番号から探す</h2>
+    <label class="search-label">棚下番号<select id="shelfQuery"><option value="">番号を選択</option></select></label>
+    <p class="empty">在庫データベース接続後に棚ごとの商品を表示します。</p>
+  </section>
+  <section id="all" class="screen">
+    <button class="back" data-screen="home">‹ ホーム</button><h2>全棚下・在庫一覧</h2>
+    <div class="list-tools"><label><input type="checkbox" id="emptyOnly" disabled> 空の棚だけ表示</label><span>全79棚</span></div>
+    <div id="shelfList" class="shelf-list"></div>
+    <p class="muted">在庫データベース接続後に数量が表示されます。</p>
+  </section>
+</main>
+<footer>棚下在庫管理 <span>伊達店</span></footer>
+<script src="./app.js" defer></script>
+</body></html>
