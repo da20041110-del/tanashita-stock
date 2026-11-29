@@ -1,0 +1,11 @@
+{
+  "name": "棚下在庫管理（伊達店）",
+  "short_name": "棚下在庫管理",
+  "description": "伊達店の棚下在庫管理アプリ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f6f8",
+  "theme_color": "#172b4d",
+  "icons": [{"src":"./icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]
+}
