@@ -35,10 +35,14 @@ jobs:
           rm auth-check.mjs
 
       - name: Validate PWA manifest
-        run: node -e "JSON.parse(require('node:fs').readFileSync('manifest.webmanifest', 'utf8'))"
+        shell: bash
+        run: |
+          node -e "JSON.parse(require('node:fs').readFileSync('manifest.webmanifest', 'utf8'))"
 
       - name: Confirm production rules remain deny-all
-        run: grep -Fq 'allow read, write: if false;' firestore.rules
+        shell: bash
+        run: |
+          grep -Fq 'allow read, write: if false;' firestore.rules
 
       - name: Install isolated test dependencies
         run: npm install --no-audit --no-fund
