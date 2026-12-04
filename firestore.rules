@@ -1,16 +1,59 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // 棚下在庫管理の共通アカウントだけを識別する。
-    // UIDは認証情報そのものではないが、公開リポジトリ以外にも不用意に共有しない。
+    // 棚下在庫管理の共通アカウントだけを許可する。
     function isSharedAccount() {
       return request.auth != null
         && request.auth.uid == "0OMf8hMlmPbhApS0yYvwmkoh6WK2";
     }
 
-    // 現段階ではコレクション構造と各操作の検証条件が未確定のため、
-    // 誤った読み書きを許可しないよう全データへのアクセスを拒否する。
-    // 次段階でコレクションごとに isSharedAccount() とデータ検証を組み合わせて許可する。
+    function validPos(pos) {
+      return pos is string && pos.matches('^[0-9]{13}$');
+    }
+
+    function validProductName(name) {
+      return name is string && name.size() >= 1 && name.size() <= 120
+        && name.matches('.*\\S.*');
+    }
+
+    // 商品マスタ: POSをドキュメントIDとして固定し、価格・スタッフ情報などの
+    // 想定外フィールドを保存できないようにする。
+    match /products/{pos} {
+      allow get, list: if isSharedAccount();
+
+      allow create: if isSharedAccount()
+        && validPos(pos)
+        && request.resource.data.keys().hasAll(['pos', 'name', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['pos', 'name', 'createdAt', 'updatedAt'])
+        && request.resource.data.pos == pos
+        && validProductName(request.resource.data.name)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isSharedAccount()
+        && validPos(pos)
+        && resource.data.pos == pos
+        && request.resource.data.keys().hasAll(['pos', 'name', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['pos', 'name', 'createdAt', 'updatedAt'])
+        && request.resource.data.pos == resource.data.pos
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validProductName(request.resource.data.name)
+        && request.resource.data.name != resource.data.name
+        && request.resource.data.updatedAt == request.time;
+
+      // 商品マスタの削除は禁止。誤操作で商品と履歴の参照を失わない。
+      allow delete: if false;
+    }
+
+    // 在庫・履歴の許可ルールは専用のEmulatorテストが揃うまで閉じておく。
+    match /stock/{stockId} {
+      allow read, write: if false;
+    }
+    match /movements/{movementId} {
+      allow read, write: if false;
+    }
+
+    // 未定義コレクションはすべて拒否。
     match /{document=**} {
       allow read, write: if false;
     }
