@@ -1,34 +1,40 @@
 name: Validate app preparation
 
 on:
-  pull_request:
-    branches: [main]
   push:
-    branches: [feature/firebase-auth-gate]
+    branches:
+      - feature/firebase-auth-gate
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   validate:
+    name: Static validation
     runs-on: ubuntu-latest
     steps:
-      - name: Check out source
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
       - name: Check JavaScript syntax
+        shell: bash
         run: |
+          set -euo pipefail
           node --check app.js
           cp auth.js auth-check.mjs
           node --check auth-check.mjs
+          rm auth-check.mjs
 
-      - name: Validate PWA manifest JSON
-        run: node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest', 'utf8'))"
+      - name: Validate PWA manifest
+        shell: bash
+        run: |
+          node -e "JSON.parse(require('node:fs').readFileSync('manifest.webmanifest', 'utf8'))"
 
-      - name: Confirm Firestore is still closed
-        run: grep -F "allow read, write: if false;" firestore.rules
+      - name: Confirm Firestore remains deny-all
+        shell: bash
+        run: |
+          grep -Fq 'allow read, write: if false;' firestore.rules
