@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 安全側の初期設定。UID許可リストとコレクション別ルールを設計するまで全拒否。
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
