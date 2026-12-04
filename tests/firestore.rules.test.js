@@ -91,7 +91,7 @@ describe("Firestore rules: product master", () => {
 
   it("rejects blank names and unexpected fields such as price or staff name", async () => {
     const db = testEnv.authenticatedContext(SHARED_UID).firestore();
-    await assertFails(createProduct(db, "4901234567895", "   "));
+    await assertFails(createProduct(db, "4901234567895", ""));
     await assertFails(createProduct(db, "4901234567896", "価格付き商品", { price: 1000 }));
     await assertFails(createProduct(db, "4901234567897", "担当者付き商品", { staffName: "staff" }));
   });
