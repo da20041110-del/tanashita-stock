@@ -162,7 +162,8 @@ INITIALとADJUSTは用途が異なるため履歴上で区別する。通常入�
 
 ## 現在の安全状態
 
-- Firestore Rulesは全コレクションで読み書き拒否のまま。
+- 商品マスタ（products）は共有アカウントに限定し、POS・商品名・日時の許可フィールド、POS形式、商品名の長さ、サーバー時刻を検証する段階的なRulesをDraft PRに追加した。Emulatorテストで正常系・異常系を検証する。
+- 現在庫（stock）と操作履歴（movements）は引き続き全アクセス拒否。
 - Firestoreへの在庫データ読み書き処理は未接続。
-- この設計書は仕様案であり、まだRulesの許可条件として使用していない。
-- Emulatorテストが完了するまでdeny-allを解除しない。
+- この設計書のstock/movements仕様は引き続き実装前の設計案。対応するRulesとEmulatorテストが揃うまでアクセス拒否を維持する。
+- 本番のmainとFirestore Rulesは変更していない。
