@@ -1,4 +1,4 @@
-import { after, before, describe, it } from "node:test";
+import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
@@ -29,6 +29,10 @@ before(async () => {
     projectId: PROJECT_ID,
     firestore: { rules }
   });
+});
+
+beforeEach(async () => {
+  await testEnv.clearFirestore();
 });
 
 after(async () => {
