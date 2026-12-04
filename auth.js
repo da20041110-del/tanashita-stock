@@ -28,6 +28,7 @@ const loginPassword = document.getElementById("loginPassword");
 const loginMessage = document.getElementById("loginMessage");
 const logoutButton = document.getElementById("logoutButton");
 const statusLabel = document.getElementById("authStatus");
+let requestedQrModeOpened = false;
 
 function showSignedOut(message = "") {
   loginScreen.hidden = false;
@@ -89,4 +90,13 @@ onAuthStateChanged(auth, async (user) => {
   }
 
   showSignedIn();
+
+  // 入庫・出庫QRから開いた場合は、認証完了後に指定画面へ移動する。
+  if (!requestedQrModeOpened) {
+    const mode = new URLSearchParams(window.location.search).get("mode");
+    if (mode === "in" || mode === "out") {
+      requestedQrModeOpened = true;
+      document.querySelector(`[data-screen="${mode}"]`)?.click();
+    }
+  }
 });
