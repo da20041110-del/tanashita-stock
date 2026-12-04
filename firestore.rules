@@ -1,7 +1,16 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // 安全側の初期設定。UID許可リストとコレクション別ルールを設計するまで全拒否。
+    // 棚下在庫管理の共通アカウントだけを識別する。
+    // UIDは認証情報そのものではないが、公開リポジトリ以外にも不用意に共有しない。
+    function isSharedAccount() {
+      return request.auth != null
+        && request.auth.uid == "0OMf8hMlmPbhApS0yYvwmkoh6WK2";
+    }
+
+    // 現段階ではコレクション構造と各操作の検証条件が未確定のため、
+    // 誤った読み書きを許可しないよう全データへのアクセスを拒否する。
+    // 次段階でコレクションごとに isSharedAccount() とデータ検証を組み合わせて許可する。
     match /{document=**} {
       allow read, write: if false;
     }
