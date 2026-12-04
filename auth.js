@@ -18,6 +18,7 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+const SHARED_ACCOUNT_UID = "0OMf8hMlmPbhApS0yYvwmkoh6WK2";
 
 const loginScreen = document.getElementById("loginScreen");
 const appMain = document.getElementById("app");
@@ -74,7 +75,18 @@ logoutButton.addEventListener("click", async () => {
   }
 });
 
-onAuthStateChanged(auth, (user) => {
-  if (user) showSignedIn();
-  else showSignedOut();
+onAuthStateChanged(auth, async (user) => {
+  if (!user) {
+    showSignedOut();
+    return;
+  }
+
+  // 画面表示も共通アカウントに限定する（データ保護の本体はFirestore Rules）。
+  if (user.uid !== SHARED_ACCOUNT_UID) {
+    await signOut(auth);
+    showSignedOut("このアカウントでは利用できません。");
+    return;
+  }
+
+  showSignedIn();
 });
