@@ -1,4 +1,4 @@
-name: Validate app preparation
+name: Validate app and Firestore rules
 
 on:
   push:
@@ -14,11 +14,16 @@ permissions:
 
 jobs:
   validate:
-    name: Static validation
+    name: Static and Firestore Emulator tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
       - name: Check JavaScript syntax
         shell: bash
@@ -30,11 +35,13 @@ jobs:
           rm auth-check.mjs
 
       - name: Validate PWA manifest
-        shell: bash
-        run: |
-          node -e "JSON.parse(require('node:fs').readFileSync('manifest.webmanifest', 'utf8'))"
+        run: node -e "JSON.parse(require('node:fs').readFileSync('manifest.webmanifest', 'utf8'))"
 
-      - name: Confirm Firestore remains deny-all
-        shell: bash
-        run: |
-          grep -Fq 'allow read, write: if false;' firestore.rules
+      - name: Confirm production rules remain deny-all
+        run: grep -Fq 'allow read, write: if false;' firestore.rules
+
+      - name: Install isolated test dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run Firestore Rules Emulator tests
+        run: npm run test:rules
