@@ -20,8 +20,39 @@ document.getElementById("startQrButton").addEventListener("click",startQrCamera)
 document.getElementById("stopCameraButton").addEventListener("click",()=>{stopQrCamera();showScreen("home")});
 document.getElementById("entryForm").addEventListener("submit",event=>{event.preventDefault();const data=new FormData(event.currentTarget);const pos=String(data.get("pos")).replace(/\s/g,"");const qty=Number(data.get("qty"));if(!/^\d{13}$/.test(pos)){document.getElementById("entryMessage").textContent="POSは13桁で入力してください。";return}if(!Number.isInteger(qty)||qty<1||qty>9999){document.getElementById("entryMessage").textContent="数量は1〜9999の整数で入力してください。";return}document.getElementById("entryMessage").textContent="入力内容を確認しました。現在はテスト画面のため、在庫データへの保存は行っていません。"});
 document.querySelectorAll("[data-search-mode]").forEach(button=>button.addEventListener("click",()=>{document.querySelectorAll("[data-search-mode]").forEach(b=>b.classList.toggle("active",b===button));const mode=button.dataset.searchMode;document.getElementById("posSearchPanel").hidden=mode!=="pos";document.getElementById("barcodeSearchPanel").hidden=mode!=="barcode";document.getElementById("nameSearchPanel").hidden=mode!=="name"}));
-document.getElementById("searchProductButton").addEventListener("click",()=>{const mode=document.querySelector("[data-search-mode].active")?.dataset.searchMode;const value=mode==="pos"?document.getElementById("productPosQuery").value.trim():document.getElementById("productNameQuery").value.trim();document.querySelector("#product .empty").textContent=value?"検索条件を受け付けました。商品マスタ接続後に検索結果が表示されます。":"検索する値を入力してください。"});
-document.getElementById("startBarcodeButton").addEventListener("click",()=>{document.getElementById("barcodeMessage").textContent="バーコード読取機能は次の実装段階で接続します。POS手入力をご利用ください。"});
+
+document.getElementById("searchProductButton").addEventListener("click",()=>{
+ const mode=document.querySelector("[data-search-mode].active")?.dataset.searchMode;
+ const value=mode==="pos"?document.getElementById("productPosQuery").value.trim():document.getElementById("productNameQuery").value.trim();
+ const output=document.querySelector("#product .empty");
+ if(!value){output.textContent="検索する値を入力してください。";return}
+ if(mode==="pos"&&!/^\\d{13}$/.test(value)){output.textContent="POS番号は13桁で入力してください。";return}
+ output.textContent="検索条件を受け付けました。商品マスタがまだ未接続のため、商品情報は表示されません。";
+});
+
+
+let barcodeReader=null;
+document.getElementById("startBarcodeButton").addEventListener("click",async()=>{
+ const message=document.getElementById("barcodeMessage"),video=document.getElementById("barcodeVideo");
+ message.textContent="カメラを起動しています…";video.hidden=false;
+ try{
+  if(!window.ZXing?.BrowserMultiFormatReader)throw new Error("バーコード読取ライブラリを読み込めません。");
+  barcodeReader=new ZXing.BrowserMultiFormatReader();
+  await barcodeReader.decodeFromVideoDevice(undefined,video,(result,error)=>{
+   if(result){
+    const code=result.getText();
+    if(/^\\d{8}$|^\\d{12,13}$/.test(code)){
+     document.getElementById("productPosQuery").value=code.length===12?"0"+code:code;
+     document.querySelector('[data-search-mode="pos"]').click();
+     message.textContent="バーコードを読み取りました。検索ボタンを押してください。";
+     barcodeReader?.reset();barcodeReader=null;video.hidden=true;
+    }
+   }
+  });
+  message.textContent="商品バーコードをカメラに映してください。";
+ }catch(error){message.textContent="カメラを起動できませんでした。ブラウザのカメラ許可と通信状態を確認してください。";video.hidden=true}
+});
+
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
 const shareButton=document.getElementById("shareButton"),shareDialog=document.getElementById("shareDialog"),closeShareButton=document.getElementById("closeShareButton"),copyLinkButton=document.getElementById("copyLinkButton"),nativeShareButton=document.getElementById("nativeShareButton"),showQrButton=document.getElementById("showQrButton"),shareUrlText=document.getElementById("shareUrlText"),shareQrPanel=document.getElementById("shareQrPanel"),shareQrCode=document.getElementById("shareQrCode"),shareMessage=document.getElementById("shareMessage");
 function getShareUrl(){const url=new URL(window.location.href);url.searchParams.delete("mode");url.searchParams.delete("shelf");url.hash="";return url.toString()}
