@@ -40,10 +40,10 @@ function showSignedOut(message = "") {
 
 function showSignedIn() {
   loginScreen.hidden = true;
-  appMain.hidden = false;
   logoutButton.hidden = false;
   statusLabel.textContent = "ログイン中";
   loginMessage.textContent = "";
+  window.showOperatorGate?.();
 }
 
 loginForm.addEventListener("submit", async (event) => {
@@ -70,6 +70,7 @@ loginForm.addEventListener("submit", async (event) => {
 logoutButton.addEventListener("click", async () => {
   logoutButton.disabled = true;
   try {
+    window.clearOperatorName?.();
     await signOut(auth);
   } finally {
     logoutButton.disabled = false;
