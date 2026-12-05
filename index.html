@@ -40,60 +40,27 @@
     </form>
   </div>
 </section>
+<section id="nameScreen" class="login-screen" hidden><div class="login-card"><p class="eyebrow">STAFF CHECK-IN</p><h1>利用者名を入力</h1><p class="muted">入出庫履歴に記録するお名前を入力してください。ログアウトするまで再入力は不要です。</p><form id="nameForm" class="login-form"><label>利用者名<input id="userName" maxlength="30" autocomplete="name" required placeholder="例：山田"></label><button class="submit" type="submit">操作を開始</button></form></div></section>
 <main id="app" hidden>
-  <section class="welcome"><p class="eyebrow">DATE STORE</p><h1>棚下在庫を、<br>かんたん管理。</h1><p>入庫・出庫・在庫確認をここから。</p></section>
-  <section id="home" class="screen active">
-    <div class="menu-grid">
-      <button class="menu-card primary" data-screen="in"><span class="menu-icon">＋</span><b>入庫</b><small>棚下に商品を追加</small></button>
-      <button class="menu-card" data-screen="out"><span class="menu-icon">－</span><b>出庫</b><small>棚下から商品を取り出す</small></button>
-      <button class="menu-card" data-screen="product"><span class="menu-icon">⌕</span><b>商品から探す</b><small>POS・商品名で検索</small></button>
-      <button class="menu-card" data-screen="shelf"><span class="menu-icon">▤</span><b>棚下番号から探す</b><small>No.01〜No.79</small></button>
-      <button class="menu-card wide" data-screen="all"><span class="menu-icon">▦</span><span><b>全棚下・在庫一覧</b><small>棚ごとの在庫を確認</small></span><span class="chevron">›</span></button>
-    </div>
-    <p class="notice"><b>現在は画面準備中です</b><br>共有データベース接続後に在庫の登録・更新ができるようになります。</p>
-  </section>
-
-  <section id="in" class="screen">
-    <button class="back" data-screen="home">‹ ホーム</button><h2>入庫</h2>
-    <p class="muted">入庫する商品と棚下番号、数量を入力します。</p>
-    <form class="entry-form" data-kind="入庫">
-      <label>POS（13桁）<input name="pos" inputmode="numeric" maxlength="13" placeholder="POSを入力" required></label>
-      <label>商品名 <input name="name" placeholder="商品名（マスタ接続後に自動表示）"></label>
-      <label>棚下番号<select name="shelf" required><option value="">棚下番号を選択</option></select></label>
-      <label>数量<input name="qty" type="number" min="1" step="1" inputmode="numeric" placeholder="数量" required></label>
-      <button class="submit" type="button" disabled>データベース接続後に利用できます</button>
-    </form>
-  </section>
-  <section id="out" class="screen">
-    <button class="back" data-screen="home">‹ ホーム</button><h2>出庫</h2>
-    <p class="muted">出庫する商品と棚下番号、数量を入力します。</p>
-    <form class="entry-form" data-kind="出庫">
-      <label>POS（13桁）<input name="pos" inputmode="numeric" maxlength="13" placeholder="POSを入力" required></label>
-      <label>商品名 <input name="name" placeholder="商品名（マスタ接続後に自動表示）"></label>
-      <label>棚下番号<select name="shelf" required><option value="">棚下番号を選択</option></select></label>
-      <label>数量<input name="qty" type="number" min="1" step="1" inputmode="numeric" placeholder="数量" required></label>
-      <button class="submit" type="button" disabled>データベース接続後に利用できます</button>
-    </form>
-  </section>
-  <section id="product" class="screen">
-    <button class="back" data-screen="home">‹ ホーム</button><h2>商品から探す</h2>
-    <label class="search-label">POS・商品名<input id="productQuery" placeholder="POSまたは商品名を入力"></label>
-    <p class="empty">商品マスタ接続後に検索できます。</p>
-  </section>
-  <section id="shelf" class="screen">
-    <button class="back" data-screen="home">‹ ホーム</button><h2>棚下番号から探す</h2>
-    <label class="search-label">棚下番号<select id="shelfQuery"><option value="">番号を選択</option></select></label>
-    <p class="empty">在庫データベース接続後に棚ごとの商品を表示します。</p>
-  </section>
-  <section id="all" class="screen">
-    <button class="back" data-screen="home">‹ ホーム</button><h2>全棚下・在庫一覧</h2>
-    <div class="list-tools"><label><input type="checkbox" id="emptyOnly" disabled> 空の棚だけ表示</label><span>全79棚</span></div>
-    <div id="shelfList" class="shelf-list"></div>
-    <p class="muted">在庫データベース接続後に数量が表示されます。</p>
-  </section>
+<section class="welcome"><p class="eyebrow">DATE STORE</p><h1>棚下在庫を、<br>かんたん管理。</h1><p><span id="activeUserName"></span> さん、今日もよろしくお願いします。</p></section>
+<section id="home" class="screen active">
+<div class="menu-grid">
+<button class="menu-card primary scan-launch" id="startQrButton"><span class="menu-icon">▣</span><b>入出庫登録をする</b><small>カメラで入庫・出庫QRを読み取る</small></button>
+<button class="menu-card" data-screen="product"><span class="menu-icon">⌕</span><b>商品から探す</b><small>バーコード・POS・商品名</small></button>
+<button class="menu-card" data-screen="shelf"><span class="menu-icon">▤</span><b>棚番号から探す</b><small>No.01〜No.79</small></button>
+<button class="menu-card wide" data-screen="all"><span class="menu-icon">▦</span><span><b>全棚下・在庫一覧</b><small>棚ごとの在庫を確認</small></span><span class="chevron">›</span></button>
+</div>
+<p class="notice"><b>操作テスト版</b><br>画面操作とQR読み取りを確認できます。登録内容はまだ共有在庫に保存されません。</p>
+</section>
+<section id="scan" class="screen"><button class="back" data-screen="home">‹ ホーム</button><h2>入出庫QRを読み取る</h2><p class="muted">入庫または出庫のQRコードをカメラに映してください。</p><div class="camera-wrap"><video id="qrVideo" playsinline muted></video><div class="scan-frame"></div></div><p id="cameraMessage" class="muted" role="status">カメラを起動しています…</p><button class="secondary-button" id="stopCameraButton" type="button">カメラを閉じる</button></section>
+<section id="entry" class="screen"><button class="back" data-screen="home">‹ ホーム</button><h2 id="entryTitle">入庫登録</h2><p class="muted">QRコードから読み取った内容を確認してください。</p><form id="entryForm" class="entry-form"><label>POS（13桁）<input id="entryPos" name="pos" inputmode="numeric" maxlength="13" required placeholder="POSを入力"></label><label>商品名<input id="entryProductName" name="name" maxlength="100" placeholder="商品名"></label><label>棚下番号<select id="entryShelf" name="shelf" required><option value="">棚下番号を選択</option></select></label><label>数量<input name="qty" type="number" min="1" max="9999" step="1" inputmode="numeric" required placeholder="数量"></label><p class="muted">登録者：<b id="entryOperator"></b></p><button class="submit" type="submit">入力内容を確認する</button><p id="entryMessage" class="login-message" role="status"></p></form></section>
+<section id="product" class="screen"><button class="back" data-screen="home">‹ ホーム</button><h2>商品から探す</h2><div class="search-tabs"><button type="button" class="active" data-search-mode="pos">POS手入力</button><button type="button" data-search-mode="barcode">バーコード</button><button type="button" data-search-mode="name">商品名</button></div><div id="posSearchPanel"><label class="search-label">POS（13桁）<input id="productPosQuery" inputmode="numeric" maxlength="13" placeholder="POS番号を入力"></label></div><div id="barcodeSearchPanel" hidden><button class="secondary-button" id="startBarcodeButton" type="button">カメラでバーコードを読み取る</button><video id="barcodeVideo" playsinline muted hidden></video><p id="barcodeMessage" class="muted"></p></div><div id="nameSearchPanel" hidden><label class="search-label">商品名（あいまい検索）<input id="productNameQuery" placeholder="商品名の一部を入力"></label></div><button class="submit" id="searchProductButton" type="button">検索する</button><p class="empty">商品マスタ接続後に検索結果を表示します。現在は検索画面の操作確認用です。</p></section>
+<section id="shelf" class="screen"><button class="back" data-screen="home">‹ ホーム</button><h2>棚番号から探す</h2><label class="search-label">棚下番号<select id="shelfQuery"><option value="">番号を選択</option></select></label><p class="empty">在庫データ接続後に棚ごとの商品を表示します。</p></section>
+<section id="all" class="screen"><button class="back" data-screen="home">‹ ホーム</button><h2>全棚下・在庫一覧</h2><div class="list-tools"><span>全79棚</span></div><div id="shelfList" class="shelf-list"></div><p class="muted">在庫データ接続後に数量が表示されます。</p></section>
 </main>
 <footer>棚下在庫管理 <span>伊達店</span></footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js" defer></script>
 <script src="./app.js" defer></script>
 <script type="module" src="./auth.js"></script>
 </body></html>
