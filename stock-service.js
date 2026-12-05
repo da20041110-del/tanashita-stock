@@ -19,6 +19,8 @@ export async function applyStockMovement(db, input) {
   const quantity = normalizeQuantity(input.quantity);
   const name = String(input.name ?? "").trim();
   if (!name || name.length > 120) throw new Error("商品名を1〜120文字で入力してください。");
+  const staffName = String(input.staffName ?? "").trim();
+  if (!staffName || staffName.length > 30) throw new Error("利用者名を1〜30文字で入力してください。");
   const operationId = String(input.operationId ?? "");
   if (!/^[A-Za-z0-9_-]{16,80}$/.test(operationId)) {
     throw new Error("操作IDが不正です。画面を再読み込みしてください。");
@@ -34,7 +36,8 @@ export async function applyStockMovement(db, input) {
     if (movementSnap.exists()) {
       const previous = movementSnap.data();
       if (previous.type !== type || previous.pos !== pos ||
-          previous.shelfNo !== shelfNo || previous.quantity !== quantity) {
+          previous.shelfNo !== shelfNo || previous.quantity !== quantity ||
+          previous.name !== name || previous.staffName !== staffName) {
         throw new Error("同じ操作IDで異なる内容が送信されました。処理を中止しました。");
       }
       return { duplicate: true, ...previous };
@@ -70,6 +73,7 @@ export async function applyStockMovement(db, input) {
       operationId, type, pos, name: productName, shelfNo, quantity,
       beforeQuantity: change.beforeQuantity,
       afterQuantity: change.afterQuantity,
+      staffName,
       createdAt: serverTimestamp()
     });
     return { duplicate: false, ...change, pos, shelfNo, name: productName, type };
