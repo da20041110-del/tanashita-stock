@@ -19,3 +19,20 @@
 .share-qr-panel #shareQrCode img,.share-qr-panel #shareQrCode canvas{max-width:100%;height:auto!important}
 .share-qr-panel p{font-size:11px;color:#778397;margin:10px 0 0}
 .share-message{min-height:18px;margin:10px 0 0;color:#3d6a54;font-size:12px;line-height:1.5}
+
+/* 操作テスト画面 */
+.menu-card.scan-launch{grid-column:1/-1;min-height:112px;background:#172b4d;color:#fff;border-color:#172b4d;justify-content:center}
+.menu-card.scan-launch .menu-icon,.menu-card.scan-launch small{color:#dce7f4}
+.menu-card.scan-launch b{font-size:19px}
+.menu-card.wide{grid-column:1/-1}
+.camera-wrap{position:relative;background:#101820;border-radius:16px;overflow:hidden;min-height:250px;margin-top:18px}
+.camera-wrap video{display:block;width:100%;min-height:250px;max-height:55vh;object-fit:cover}
+.scan-frame{position:absolute;left:13%;top:20%;width:74%;height:60%;border:3px solid #fff;border-radius:14px;box-shadow:0 0 0 999px #0003;pointer-events:none}
+.secondary-button{width:100%;border:1px solid #cbd5e1;background:#fff;color:#263b56;border-radius:11px;padding:13px;font-size:14px;font-weight:700;margin-top:10px}
+.search-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:18px 0}
+.search-tabs button{border:1px solid #d6dde6;border-radius:9px;background:#fff;padding:11px 5px;color:#506078;font-size:12px;font-weight:700}
+.search-tabs button.active{background:#172b4d;color:#fff;border-color:#172b4d}
+#barcodeVideo{width:100%;border-radius:12px;margin-top:12px}
+#barcodeSearchPanel[hidden],#posSearchPanel[hidden],#nameSearchPanel[hidden]{display:none}
+.entry-form .submit{background:#172b4d;color:#fff;cursor:pointer}
+.login-screen[hidden],#nameScreen[hidden]{display:none!important}
