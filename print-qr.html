@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>棚下在庫管理｜79棚下 入庫・出庫QR印刷</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:#edf0f4;color:#172b4d;font-family:Arial,"Noto Sans JP",sans-serif}
+.toolbar{max-width:1100px;margin:0 auto 16px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+.toolbar p{margin:5px 0 0;color:#596579;font-size:14px}
+button{border:0;border-radius:9px;background:#172b4d;color:#fff;padding:12px 20px;font-size:15px;font-weight:700;cursor:pointer}
+#error{max-width:1100px;margin:12px auto;color:#a33b35;font-weight:700}
+#pages{display:flex;flex-direction:column;gap:18px;align-items:center}
+.sheet{width:297mm;height:210mm;padding:7mm;background:#fff;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;box-shadow:0 5px 25px #172b4d20;break-after:page;page-break-after:always}
+.sheet:last-child{break-after:auto;page-break-after:auto}
+.panel{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4mm 5mm}
+.panel:nth-child(odd){border-right:1px dashed #aab4c2}
+.panel:nth-child(-n+2){border-bottom:1px dashed #aab4c2}
+.shelf{font-size:30pt;font-weight:800;letter-spacing:.04em;margin:0 0 3mm}
+.pair{width:100%;display:flex;justify-content:center;align-items:flex-start;gap:24mm}
+.action{width:39mm;display:flex;flex-direction:column;align-items:center;gap:2mm}
+.action-name{font-size:14pt;font-weight:800}
+.action.in .action-name{color:#16734b}
+.action.out .action-name{color:#a33b35}
+.qr{width:31mm;height:31mm;padding:1.5mm;border:1px solid #d7dde6;background:#fff;display:grid;place-items:center}
+.qr img,.qr canvas{width:100%!important;height:100%!important}
+.hint{position:absolute;bottom:1.5mm;font-size:6.5pt;color:#929cab}
+@media print{
+ @page{size:A4 landscape;margin:0}
+ body{padding:0;background:#fff}
+ .toolbar,#error{display:none!important}
+ #pages{display:block}
+ .sheet{margin:0;box-shadow:none}
+}
+@media screen and (max-width:900px){body{overflow-x:auto}.sheet{flex:none}}
+</style>
+</head>
+<body>
+<header class="toolbar">
+ <div><strong>棚下在庫管理｜棚下No.01〜No.79 QRコード</strong><p>A4横向き・1枚4区画。各区画に同じ棚番号専用の入庫QRと出庫QRを1つずつ配置します。全20ページです。</p></div>
+ <button type="button" onclick="window.print()">79棚分を印刷</button>
+</header>
+<p id="error" role="alert"></p>
+<main id="pages" aria-label="棚下番号ごとの入庫・出庫QRコード"></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const base="https://da20041110-del.github.io/tanashita-stock/";
+const pages=document.getElementById("pages");
+if(typeof QRCode==="undefined"){
+ document.getElementById("error").textContent="QRコード作成ライブラリを読み込めません。インターネット接続を確認して再読み込みしてください。";
+}else{
+ for(let start=1;start<=79;start+=4){
+  const sheet=document.createElement("section");sheet.className="sheet";
+  for(let offset=0;offset<4;offset++){
+   const shelfNo=start+offset;
+   const panel=document.createElement("article");panel.className="panel";
+   if(shelfNo<=79){
+    const number=String(shelfNo).padStart(2,"0");
+    panel.innerHTML='<h2 class="shelf">棚下 No.'+number+'</h2><div class="pair"><div class="action in"><div class="action-name">入庫</div><div class="qr" id="in-'+number+'"></div></div><div class="action out"><div class="action-name">出庫</div><div class="qr" id="out-'+number+'"></div></div></div><div class="hint">棚下在庫管理｜伊達店</div>';
+   }
+   sheet.append(panel);
+  }
+  pages.append(sheet);
+ }
+ for(let n=1;n<=79;n++){
+  const number=String(n).padStart(2,"0");
+  for(const mode of ["in","out"]){
+   new QRCode(document.getElementById(mode+"-"+number),{
+    text:base+"?mode="+mode+"&shelf="+number,
+    width:320,height:320,correctLevel:QRCode.CorrectLevel.H
+   });
+  }
+ }
+}
+</script>
+</body>
+</html>
