@@ -3,7 +3,7 @@ export const SHELF_MIN = 1;
 export const SHELF_MAX = 79;
 
 export function normalizePos(value) {
-  const pos = String(value ?? "").replace(/\\s/g, "");
+  const pos = String(value ?? "").replace(/\s/g, "");
   if (!/^[0-9]{13}$/.test(pos)) {
     throw new Error("POSは半角数字13桁で入力してください。");
   }
@@ -11,9 +11,9 @@ export function normalizePos(value) {
 }
 
 export function normalizeShelf(value) {
-  const shelfNo = String(value ?? "").replace(/^No\\.?/i, "").padStart(2, "0");
+  const shelfNo = String(value ?? "").replace(/^No\.?/i, "").padStart(2, "0");
   const number = Number(shelfNo);
-  if (!/^\\d{2}$/.test(shelfNo) || number < SHELF_MIN || number > SHELF_MAX) {
+  if (!/^\d{2}$/.test(shelfNo) || number < SHELF_MIN || number > SHELF_MAX) {
     throw new Error("棚下番号はNo.01〜No.79を指定してください。");
   }
   return shelfNo;
