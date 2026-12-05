@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   validate:
-    name: Static and Firestore Emulator tests
+    name: Static, stock logic, and Firestore Emulator tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -31,18 +31,23 @@ jobs:
           set -euo pipefail
           node --check app.js
           cp auth.js auth-check.mjs
+          cp stock-service.js stock-service-check.mjs
           node --check auth-check.mjs
-          rm auth-check.mjs
+          node --check stock-service-check.mjs
+          node --check stock-core.js
+          rm auth-check.mjs stock-service-check.mjs
 
       - name: Validate PWA manifest
-        shell: bash
-        run: |
-          node -e "JSON.parse(require('node:fs').readFileSync('manifest.webmanifest', 'utf8'))"
+        run: node -e "JSON.parse(require('node:fs').readFileSync('manifest.webmanifest', 'utf8'))"
 
-      - name: Confirm production rules remain deny-all
+      - name: Test stock validation and calculations
+        run: node --test tests/stock-core.test.js
+
+      - name: Confirm stock and movement rules remain locked
         shell: bash
         run: |
-          grep -Fq 'allow read, write: if false;' firestore.rules
+          grep -A1 'match /stock/' firestore.rules | grep -Fq 'allow read, write: if false;'
+          grep -A1 'match /movements/' firestore.rules | grep -Fq 'allow read, write: if false;'
 
       - name: Install isolated test dependencies
         run: npm install --no-audit --no-fund
