@@ -40,7 +40,7 @@ document.getElementById("searchProductButton").addEventListener("click",()=>{
  const value=mode==="pos"?document.getElementById("productPosQuery").value.trim():document.getElementById("productNameQuery").value.trim();
  const output=document.querySelector("#product .empty");
  if(!value){output.textContent="検索する値を入力してください。";return}
- if(mode==="pos"&&!/^\\d{13}$/.test(value)){output.textContent="POS番号は13桁で入力してください。";return}
+ if(mode==="pos"&&!/^\d{13}$/.test(value)){output.textContent="POS番号は13桁で入力してください。";return}
  output.textContent="検索条件を受け付けました。商品マスタがまだ未接続のため、商品情報は表示されません。";
 });
 
@@ -55,7 +55,7 @@ document.getElementById("startBarcodeButton").addEventListener("click",async()=>
   await barcodeReader.decodeFromVideoDevice(undefined,video,(result,error)=>{
    if(result){
     const code=result.getText();
-    if(/^\\d{8}$|^\\d{12,13}$/.test(code)){
+    if(/^\d{8}$|^\d{12,13}$/.test(code)){
      document.getElementById("productPosQuery").value=code.length===12?"0"+code:code;
      document.querySelector('[data-search-mode="pos"]').click();
      message.textContent="バーコードを読み取りました。検索ボタンを押してください。";
