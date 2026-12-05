@@ -92,16 +92,4 @@ onAuthStateChanged(auth, async (user) => {
 
   showSignedIn();
 
-  // 入庫・出庫QRから開いた場合は、認証完了後に指定画面へ移動する。
-  if (!requestedQrModeOpened) {
-    const params = new URLSearchParams(window.location.search);
-    const mode = params.get("mode");
-    const shelf = params.get("shelf");
-    if ((mode === "in" || mode === "out") && /^([0-7][0-9])$/.test(shelf || "") && Number(shelf) >= 1 && Number(shelf) <= 79) {
-      requestedQrModeOpened = true;
-      document.querySelector(`[data-screen="${mode}"]`)?.click();
-      const shelfSelect = document.querySelector(`#${mode} select[name="shelf"]`);
-      if (shelfSelect) shelfSelect.value = shelf;
-    }
-  }
 });
