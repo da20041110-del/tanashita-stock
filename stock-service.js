@@ -66,7 +66,7 @@ export async function applyStockMovement(db, input) {
       quantity: change.afterQuantity,
       updatedAt: serverTimestamp()
     });
-    transaction.create(movementRef, {
+    transaction.set(movementRef, {
       operationId, type, pos, name: productName, shelfNo, quantity,
       beforeQuantity: change.beforeQuantity,
       afterQuantity: change.afterQuantity,
