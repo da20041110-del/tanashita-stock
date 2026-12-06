@@ -39,7 +39,7 @@ let productCatalog={};
 let catalogReady=false;
 const catalogStatus=document.getElementById("catalogStatus");
 const productResults=document.getElementById("productResults");
-function normalizeSearch(value){return String(value??"").normalize("NFKC").toLocaleLowerCase("ja").replace(/[\\s　・･]/g,"")}
+function normalizeSearch(value){return String(value??"").normalize("NFKC").toLocaleLowerCase("ja").replace(/[\s　・･]/g,"")}
 async function loadProductCatalog(){
  try{
   const response=await fetch("./products.json",{cache:"no-cache"});
@@ -70,12 +70,12 @@ document.getElementById("searchProductButton").addEventListener("click",()=>{
  const value=normalizeSearch(raw);
  if(!value){catalogStatus.textContent="検索する値を入力してください。";return}
  if(!catalogReady){catalogStatus.textContent="商品マスタを読み込み中です。少し待って再検索してください。";return}
- if(mode==="pos"&&!/^\\d{13}$/.test(value)){catalogStatus.textContent="POS番号は13桁で入力してください。";return}
+ if(mode==="pos"&&!/^\d{13}$/.test(value)){catalogStatus.textContent="POS番号は13桁で入力してください。";return}
  const matches=Object.entries(productCatalog).filter(([pos,product])=>mode==="pos"?pos.includes(value):normalizeSearch(product.name).includes(value)).slice(0,50);
  renderProductResults(matches);
 });
 document.getElementById("entryPos").addEventListener("change",()=>{
- const pos=document.getElementById("entryPos").value.replace(/\\s/g,"");
+ const pos=document.getElementById("entryPos").value.replace(/\s/g,"");
  if(productCatalog[pos])document.getElementById("entryProductName").value=productCatalog[pos].name;
 });
 loadProductCatalog();
