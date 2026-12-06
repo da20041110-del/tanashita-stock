@@ -10,7 +10,7 @@ describe("store product catalog", () => {
     assert.ok(entries.length > 1000, "catalog unexpectedly small");
     assert.equal(new Set(entries.map(([pos]) => pos)).size, entries.length);
     for (const [pos, product] of entries) {
-      assert.match(pos, /^\\d{13}$/);
+      assert.match(pos, /^[0-9]{13}$/);
       assert.equal(typeof product.name, "string");
       assert.ok(product.name.trim().length > 0);
       assert.ok(product.name.length <= 120);
