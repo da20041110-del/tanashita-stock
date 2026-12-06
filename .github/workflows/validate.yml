@@ -41,7 +41,7 @@ jobs:
         run: node -e "JSON.parse(require('node:fs').readFileSync('manifest.webmanifest', 'utf8'))"
 
       - name: Test stock validation and calculations
-        run: node --test tests/stock-core.test.js
+        run: node --test tests/stock-core.test.js tests/product-catalog.test.js
 
       - name: Confirm stock and movement rules remain locked
         shell: bash
