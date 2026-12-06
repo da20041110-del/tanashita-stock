@@ -4,7 +4,25 @@ fillShelfSelect(document.getElementById("entryShelf"));
 fillShelfSelect(document.getElementById("shelfQuery"));
 const shelfList=document.getElementById("shelfList");
 shelfNumbers.forEach(n=>{const item=document.createElement("div");item.className="shelf-item";item.textContent="No."+n+" · --";shelfList.append(item)});
-function showScreen(id){document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active",s.id===id));window.scrollTo({top:0,behavior:"smooth"})}
+
+const shelfMap=document.getElementById("shelfMap");
+const mapPositions={
+"01":[83.8,12.4],"02":[81.0,12.4],"03":[78.2,12.4],"04":[75.4,12.4],"05":[72.6,12.4],"06":[69.8,12.4],"07":[66.9,12.4],"08":[64.1,12.4],"09":[61.3,12.4],"10":[58.5,12.4],"11":[55.7,12.4],"12":[52.9,12.4],"13":[50.1,12.4],"14":[47.3,12.4],"15":[34.8,14.8],"16":[31.9,14.8],"17":[29.1,14.8],
+"18":[20.9,45.0],"19":[20.9,50.2],"20":[20.9,55.5],"21":[20.9,60.8],"22":[20.9,66.1],"23":[20.9,71.4],"24":[20.9,76.7],"25":[20.9,82.0],
+"26":[39.5,91.3],"27":[42.4,91.3],"28":[45.2,91.3],"29":[48.1,91.3],"30":[51.0,91.3],"31":[53.8,91.3],"32":[56.7,91.3],"33":[59.6,91.3],"34":[68.5,91.3],"35":[71.4,91.3],"36":[74.3,91.3],"37":[77.1,91.3],"38":[80.0,91.3],"39":[82.9,91.3],
+"40":[84.9,78.5],"41":[84.9,74.0],"42":[84.9,69.4],"43":[84.9,64.8],"44":[84.9,60.3],"45":[84.9,55.7],"46":[84.9,51.1],"47":[84.9,46.6],
+"48":[74.6,61.0],"49":[71.5,61.0],"50":[71.5,64.0],"51":[74.6,64.0],"52":[74.6,76.0],"53":[71.5,76.0],"54":[71.5,79.0],"55":[74.6,79.0],
+"56":[61.2,76.0],"57":[61.2,72.0],"58":[57.0,76.0],"59":[57.0,72.0],"60":[63.8,61.0],"61":[63.8,57.0],"62":[57.0,61.0],"63":[57.0,57.0],
+"64":[86.8,39.0],"65":[86.8,32.5],"66":[81.0,32.5],"67":[81.0,39.0],"68":[86.8,25.0],"69":[86.8,21.0],"70":[81.0,21.0],"71":[81.0,25.0],
+"72":[74.7,22.7],"73":[71.5,22.7],"74":[74.7,26.3],"75":[71.5,26.3],"76":[74.7,37.5],"77":[71.5,37.5],"78":[71.5,41.2],"79":[74.7,41.2]
+};
+Object.entries(mapPositions).forEach(([number,[x,y]])=>{
+ const button=document.createElement("button");button.type="button";button.className="map-shelf";button.textContent=number;button.style.left=x+"%";button.style.top=y+"%";button.setAttribute("aria-label","棚下 No."+number);
+ button.addEventListener("click",()=>{document.getElementById("shelfQuery").value=number;showScreen("shelf");document.querySelector("#shelf h2").textContent="棚下 No."+number;});
+ shelfMap.append(button);
+});
+
+function showScreen(id){document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active",s.id===id));if(id==="shelf"){const n=document.getElementById("shelfQuery").value;document.querySelector("#shelf h2").textContent=n?"棚下 No."+n+" の在庫":"棚番号から探す"}window.scrollTo({top:0,behavior:"smooth"})}
 document.querySelectorAll("[data-screen]").forEach(button=>button.addEventListener("click",()=>{if(button.dataset.screen!=="scan")stopQrCamera();showScreen(button.dataset.screen)}));
 const operatorName=()=>sessionStorage.getItem("tanashitaOperator")||"";
 
