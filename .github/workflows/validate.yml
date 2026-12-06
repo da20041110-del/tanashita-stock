@@ -1,0 +1,56 @@
+name: Validate app and Firestore rules
+
+on:
+  push:
+    branches:
+      - feature/firebase-auth-gate
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Static, stock logic, and Firestore Emulator tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check app.js
+          cp auth.js auth-check.mjs
+          cp stock-service.js stock-service-check.mjs
+          node --check auth-check.mjs
+          node --check stock-service-check.mjs
+          node --check stock-core.js
+          rm auth-check.mjs stock-service-check.mjs
+
+      - name: Validate PWA manifest
+        run: node -e "JSON.parse(require('node:fs').readFileSync('manifest.webmanifest', 'utf8'))"
+
+      - name: Test stock validation and calculations
+        run: node --test tests/stock-core.test.js tests/product-catalog.test.js
+
+      - name: Confirm stock and movement rules remain locked
+        shell: bash
+        run: |
+          grep -A1 'match /stock/' firestore.rules | grep -Fq 'allow read, write: if false;'
+          grep -A1 'match /movements/' firestore.rules | grep -Fq 'allow read, write: if false;'
+
+      - name: Install isolated test dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run Firestore Rules Emulator tests
+        run: npm run test:rules
