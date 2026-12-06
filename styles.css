@@ -36,3 +36,8 @@
 #barcodeSearchPanel[hidden],#posSearchPanel[hidden],#nameSearchPanel[hidden]{display:none}
 .entry-form .submit{background:#172b4d;color:#fff;cursor:pointer}
 .login-screen[hidden],#nameScreen[hidden]{display:none!important}
+
+.product-results{display:grid;gap:8px;margin:12px 0 24px}
+.product-result{display:flex;flex-direction:column;align-items:flex-start;gap:5px;width:100%;padding:13px 14px;border:1px solid #dce3eb;border-radius:12px;background:#fff;color:#24364f;text-align:left}
+.product-result b{font-size:14px;line-height:1.5}
+.product-result small{font-size:11px;color:#68778d;letter-spacing:.04em}
