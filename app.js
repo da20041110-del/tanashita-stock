@@ -35,14 +35,50 @@ document.getElementById("stopCameraButton").addEventListener("click",()=>{stopQr
 document.getElementById("entryForm").addEventListener("submit",event=>{event.preventDefault();const data=new FormData(event.currentTarget);const pos=String(data.get("pos")).replace(/\s/g,"");const qty=Number(data.get("qty"));if(!/^\d{13}$/.test(pos)){document.getElementById("entryMessage").textContent="POSは13桁で入力してください。";return}if(!Number.isInteger(qty)||qty<1||qty>9999){document.getElementById("entryMessage").textContent="数量は1〜9999の整数で入力してください。";return}document.getElementById("entryMessage").textContent="入力内容を確認しました。現在はテスト画面のため、在庫データへの保存は行っていません。"});
 document.querySelectorAll("[data-search-mode]").forEach(button=>button.addEventListener("click",()=>{document.querySelectorAll("[data-search-mode]").forEach(b=>b.classList.toggle("active",b===button));const mode=button.dataset.searchMode;document.getElementById("posSearchPanel").hidden=mode!=="pos";document.getElementById("barcodeSearchPanel").hidden=mode!=="barcode";document.getElementById("nameSearchPanel").hidden=mode!=="name"}));
 
+let productCatalog={};
+let catalogReady=false;
+const catalogStatus=document.getElementById("catalogStatus");
+const productResults=document.getElementById("productResults");
+function normalizeSearch(value){return String(value??"").normalize("NFKC").toLocaleLowerCase("ja").replace(/[\\s　・･]/g,"")}
+async function loadProductCatalog(){
+ try{
+  const response=await fetch("./products.json",{cache:"no-cache"});
+  if(!response.ok)throw new Error("catalog fetch failed");
+  const data=await response.json();
+  productCatalog=data&&typeof data==="object"?data:{};
+  catalogReady=true;
+  catalogStatus.textContent="商品マスタ "+Object.keys(productCatalog).length.toLocaleString("ja")+"件を読み込みました。";
+ }catch(error){catalogStatus.textContent="商品マスタを読み込めません。通信状態を確認してください。"}
+}
+function selectProduct(pos){
+ const product=productCatalog[pos];if(!product)return;
+ document.getElementById("productPosQuery").value=pos;
+ document.getElementById("entryPos").value=pos;
+ document.getElementById("entryProductName").value=product.name;
+ productResults.replaceChildren();
+ const message=document.createElement("p");message.className="muted";message.textContent="選択しました："+product.name+"（"+pos+"）";productResults.append(message);
+}
+function renderProductResults(matches){
+ productResults.replaceChildren();
+ if(!matches.length){const p=document.createElement("p");p.className="empty";p.textContent="該当する商品が見つかりません。POSまたは商品名を確認してください。";productResults.append(p);return}
+ const summary=document.createElement("p");summary.className="muted";summary.textContent=matches.length+"件表示（最大50件）";productResults.append(summary);
+ matches.forEach(([pos,product])=>{const button=document.createElement("button");button.type="button";button.className="product-result";const name=document.createElement("b");name.textContent=product.name;const code=document.createElement("small");code.textContent=pos;button.append(name,code);button.addEventListener("click",()=>selectProduct(pos));productResults.append(button)});
+}
 document.getElementById("searchProductButton").addEventListener("click",()=>{
  const mode=document.querySelector("[data-search-mode].active")?.dataset.searchMode;
- const value=mode==="pos"?document.getElementById("productPosQuery").value.trim():document.getElementById("productNameQuery").value.trim();
- const output=document.querySelector("#product .empty");
- if(!value){output.textContent="検索する値を入力してください。";return}
- if(mode==="pos"&&!/^\d{13}$/.test(value)){output.textContent="POS番号は13桁で入力してください。";return}
- output.textContent="検索条件を受け付けました。商品マスタがまだ未接続のため、商品情報は表示されません。";
+ const raw=mode==="pos"?document.getElementById("productPosQuery").value:document.getElementById("productNameQuery").value;
+ const value=normalizeSearch(raw);
+ if(!value){catalogStatus.textContent="検索する値を入力してください。";return}
+ if(!catalogReady){catalogStatus.textContent="商品マスタを読み込み中です。少し待って再検索してください。";return}
+ if(mode==="pos"&&!/^\\d{13}$/.test(value)){catalogStatus.textContent="POS番号は13桁で入力してください。";return}
+ const matches=Object.entries(productCatalog).filter(([pos,product])=>mode==="pos"?pos.includes(value):normalizeSearch(product.name).includes(value)).slice(0,50);
+ renderProductResults(matches);
 });
+document.getElementById("entryPos").addEventListener("change",()=>{
+ const pos=document.getElementById("entryPos").value.replace(/\\s/g,"");
+ if(productCatalog[pos])document.getElementById("entryProductName").value=productCatalog[pos].name;
+});
+loadProductCatalog();
 
 
 let barcodeReader=null;
