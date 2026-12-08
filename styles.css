@@ -73,3 +73,29 @@
 .barcode-action:disabled{opacity:.5}
 .entry-barcode-button{cursor:pointer}
 @media(max-width:380px){.barcode-camera{height:230px}}
+
+
+/* ホーム画面をすっきりさせ、スマホのヘッダーを1行に統一 */
+.welcome{display:none!important}
+.topbar{height:60px;padding:0 10px;gap:7px}
+.brand{flex:1 1 auto;min-width:0;gap:7px}
+.brand img{width:36px;height:36px;flex:0 0 36px}
+.brand>div{min-width:0;flex:1 1 auto}
+.brand strong{font-size:14px;line-height:1.15;white-space:nowrap;letter-spacing:0;overflow:visible}
+.brand small{font-size:10px;line-height:1.1;white-space:nowrap;margin-top:3px}
+.share-button{width:32px;height:32px;flex:0 0 32px;margin-left:0}
+.share-button svg{width:19px;height:19px}
+.header-actions{flex:0 0 auto;gap:5px;white-space:nowrap}
+.status{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;font-size:10px;line-height:1;padding:7px 7px;border-radius:18px}
+.logout{white-space:nowrap;word-break:keep-all;overflow-wrap:normal;flex:0 0 auto;font-size:10px;line-height:1;padding:7px 8px;border-radius:18px}
+@media(max-width:390px){
+ .topbar{padding-left:8px;padding-right:8px;gap:5px}
+ .brand{gap:6px}
+ .brand img{width:34px;height:34px;flex-basis:34px}
+ .brand strong{font-size:13px}
+ .brand small{font-size:9px}
+ .share-button{width:30px;height:30px;flex-basis:30px}
+ .header-actions{gap:4px}
+ .status{font-size:9px;padding:6px 6px}
+ .logout{font-size:9px;padding:6px 7px}
+}
