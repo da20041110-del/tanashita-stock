@@ -59,8 +59,9 @@ loginForm.addEventListener("submit", async (event) => {
     await signInWithEmailAndPassword(auth, email, password);
     loginForm.reset();
   } catch (error) {
-    // アカウントの有無などを推測されないよう、詳細な認証エラーは画面に出しません。
-    loginMessage.textContent = "ログインできませんでした。メールアドレスとパスワードを確認してください。";
+    // 調査用にFirebaseのエラーコードだけ表示し、内部メッセージや個人情報は表示しません。
+    const code = typeof error?.code === "string" ? error.code : "unknown";
+    loginMessage.textContent = "ログインできませんでした（" + code + "）。メールアドレス・パスワード、Firebaseの認証設定を確認してください。";
   } finally {
     submitButton.disabled = false;
     submitButton.textContent = "ログイン";
