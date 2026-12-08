@@ -143,7 +143,26 @@ createBarcodeScanner("product",{start:"startBarcodeButton",video:"barcodeVideo",
  document.getElementById("barcodeMessage").textContent="読み取り成功："+code+"。検索ボタンを押してください。";
 });
 document.getElementById("entryForm").addEventListener("submit",event=>{event.preventDefault();const data=new FormData(event.currentTarget);const pos=String(data.get("pos")).replace(/\s/g,"");const qty=Number(data.get("qty"));if(!/^\d{13}$/.test(pos)){document.getElementById("entryMessage").textContent="POSは13桁で入力してください。";return}if(!Number.isInteger(qty)||qty<1||qty>9999){document.getElementById("entryMessage").textContent="数量は1〜9999の整数で入力してください。";return}document.getElementById("entryMessage").textContent="入力内容を確認しました。現在はテスト画面のため、在庫データへの保存は行っていません。"});
-document.querySelectorAll("[data-search-mode]").forEach(button=>button.addEventListener("click",()=>{document.querySelectorAll("[data-search-mode]").forEach(b=>b.classList.toggle("active",b===button));const mode=button.dataset.searchMode;document.getElementById("posSearchPanel").hidden=mode!=="pos";document.getElementById("barcodeSearchPanel").hidden=mode!=="barcode";document.getElementById("nameSearchPanel").hidden=mode!=="name"}));
+function activateProductSearchMode(mode){
+ document.querySelectorAll("[data-search-mode]").forEach(b=>b.classList.toggle("active",b.dataset.searchMode===mode));
+ document.getElementById("posSearchPanel").hidden=mode!=="pos";
+ document.getElementById("barcodeSearchPanel").hidden=mode!=="barcode";
+ document.getElementById("nameSearchPanel").hidden=mode!=="name";
+ if(mode!=="barcode")stopBarcodeScanner("product");
+ if(mode==="pos"){
+  const input=document.getElementById("productPosQuery");
+  input.focus({preventScroll:true});
+  setTimeout(()=>input.focus(),80);
+ }else if(mode==="name"){
+  const input=document.getElementById("productNameQuery");
+  input.focus({preventScroll:true});
+  setTimeout(()=>input.focus(),80);
+ }else if(mode==="barcode"){
+  startBarcodeScanner("product");
+ }
+}
+document.querySelectorAll("[data-search-mode]").forEach(button=>button.addEventListener("click",()=>activateProductSearchMode(button.dataset.searchMode)));
+
 
 let productCatalog={};
 let catalogReady=false;
