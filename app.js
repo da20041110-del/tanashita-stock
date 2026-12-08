@@ -22,8 +22,25 @@ Object.entries(mapPositions).forEach(([number,[x,y]])=>{
  shelfMap.append(button);
 });
 
-function showScreen(id){document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active",s.id===id));if(id==="shelf"){const n=document.getElementById("shelfQuery").value;document.querySelector("#shelf h2").textContent=n?"棚下 No."+n+" の在庫":"棚番号から探す"}window.scrollTo({top:0,behavior:"smooth"})}
-document.querySelectorAll("[data-screen]").forEach(button=>button.addEventListener("click",()=>{if(button.dataset.screen!=="scan")stopQrCamera();showScreen(button.dataset.screen)}));
+const screenHistory=["home"];
+function showScreen(id,{remember=true}={}){
+ const current=document.querySelector(".screen.active")?.id;
+ if(remember&&current&&current!==id)screenHistory.push(current);
+ document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active",s.id===id));
+ if(id==="shelf"){const n=document.getElementById("shelfQuery").value;document.querySelector("#shelf h2").textContent=n?"棚下 No."+n+" の在庫":"棚番号から探す"}
+ window.scrollTo({top:0,behavior:"smooth"});
+}
+function goBack(){
+ if(screenHistory.length>1)screenHistory.pop();
+ const previous=screenHistory[screenHistory.length-1]||"home";
+ if(previous!=="scan")stopQrCamera();
+ showScreen(previous,{remember:false});
+}
+document.querySelectorAll("[data-screen]").forEach(button=>button.addEventListener("click",()=>{
+ if(button.classList.contains("back")){goBack();return}
+ if(button.dataset.screen!=="scan")stopQrCamera();
+ showScreen(button.dataset.screen);
+}));
 const operatorName=()=>sessionStorage.getItem("tanashitaOperator")||"";
 
 function setOperatorName(name){sessionStorage.setItem("tanashitaOperator",name);document.getElementById("activeUserName").textContent=name;document.getElementById("entryOperator").textContent=name}
