@@ -67,6 +67,42 @@ function stopQrCamera(){if(qrFrame)cancelAnimationFrame(qrFrame);qrFrame=null;if
 function handleEntryQr(value){stopQrCamera();try{const url=new URL(value);const mode=url.searchParams.get("mode"),shelf=url.searchParams.get("shelf");if(!["in","out"].includes(mode)||!/^0[1-9]$|^[1-7][0-9]$/.test(shelf||""))throw new Error("QR内容が不正");document.getElementById("entryTitle").textContent=mode==="in"?"入庫登録":"出庫登録";document.getElementById("entryShelf").value=shelf;document.getElementById("entryMessage").textContent="QRを読み取りました。POS・商品名・数量を入力してください。";document.getElementById("entryForm").dataset.mode=mode;document.getElementById("entryOperator").textContent=operatorName();showScreen("entry")}catch{document.getElementById("cameraMessage").textContent="このQRコードは入出庫用ではありません。入庫または出庫QRを読み取ってください。";showScreen("scan");startQrCamera()}}
 document.getElementById("startQrButton").addEventListener("click",startQrCamera);
 document.getElementById("stopCameraButton").addEventListener("click",()=>{stopQrCamera();showScreen("home")});
+let entryBarcodeReader=null;
+function stopEntryBarcodeScanner(){
+ if(entryBarcodeReader){entryBarcodeReader.reset();entryBarcodeReader=null}
+ const video=document.getElementById("entryBarcodeVideo");
+ if(video){video.pause();video.srcObject=null;video.hidden=true}
+}
+document.getElementById("startEntryBarcodeButton").addEventListener("click",async()=>{
+ const message=document.getElementById("entryBarcodeMessage");
+ const video=document.getElementById("entryBarcodeVideo");
+ stopEntryBarcodeScanner();
+ message.textContent="カメラを起動しています…";
+ video.hidden=false;
+ try{
+  if(!window.ZXing?.BrowserMultiFormatReader)throw new Error("読取ライブラリを読み込めません");
+  entryBarcodeReader=new ZXing.BrowserMultiFormatReader();
+  await entryBarcodeReader.decodeFromVideoDevice(undefined,video,(result,error)=>{
+   if(!result)return;
+   let code=String(result.getText()).replace(/\\s/g,"");
+   if(/^\\d{12}$/.test(code))code="0"+code;
+   if(!/^\\d{13}$/.test(code)){
+    message.textContent="13桁の商品バーコードを読み取ってください。";
+    return;
+   }
+   document.getElementById("entryPos").value=code;
+   const product=productCatalog[code];
+   document.getElementById("entryProductName").value=product?.name||"";
+   message.textContent=product?"商品を読み取りました："+product.name:"バーコードを読み取りました。商品名を確認してください。";
+   stopEntryBarcodeScanner();
+   document.getElementById("entryPos").focus();
+  });
+  message.textContent="商品のバーコードをカメラに映してください。";
+ }catch(error){
+  stopEntryBarcodeScanner();
+  message.textContent="カメラを起動できません。ブラウザのカメラ許可を確認してください。";
+ }
+});
 document.getElementById("entryForm").addEventListener("submit",event=>{event.preventDefault();const data=new FormData(event.currentTarget);const pos=String(data.get("pos")).replace(/\s/g,"");const qty=Number(data.get("qty"));if(!/^\d{13}$/.test(pos)){document.getElementById("entryMessage").textContent="POSは13桁で入力してください。";return}if(!Number.isInteger(qty)||qty<1||qty>9999){document.getElementById("entryMessage").textContent="数量は1〜9999の整数で入力してください。";return}document.getElementById("entryMessage").textContent="入力内容を確認しました。現在はテスト画面のため、在庫データへの保存は行っていません。"});
 document.querySelectorAll("[data-search-mode]").forEach(button=>button.addEventListener("click",()=>{document.querySelectorAll("[data-search-mode]").forEach(b=>b.classList.toggle("active",b===button));const mode=button.dataset.searchMode;document.getElementById("posSearchPanel").hidden=mode!=="pos";document.getElementById("barcodeSearchPanel").hidden=mode!=="barcode";document.getElementById("nameSearchPanel").hidden=mode!=="name"}));
 
