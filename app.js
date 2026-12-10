@@ -412,6 +412,7 @@ function showScreen(id,{remember=true}={}){
  const current=document.querySelector(".screen.active")?.id;
  if(current==="map"&&id!=="map")mapViewSaved={width:mapWidth,left:mapViewport.scrollLeft,top:mapViewport.scrollTop};
  if(remember&&current&&current!==id)screenHistory.push(current);
+ if(id!=="scan")stopQrCamera();
  if(id!=="product")stopBarcodeScanner("product");
  if(id!=="entry")stopBarcodeScanner("entry");
  document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active",s.id===id));
@@ -435,6 +436,7 @@ function goBack(){
  const previous=screenHistory.pop()||"home";
  if(previous!=="scan")stopQrCamera();
  showScreen(previous,{remember:false});
+ if(previous==="scan")startQrCamera();
 }
 document.querySelectorAll("[data-screen]").forEach(button=>button.addEventListener("click",()=>{
  if(button.classList.contains("back")){goBack();return}
@@ -455,23 +457,82 @@ function openEntryFromUrl(){
  resetEntryFields();
  document.getElementById("entryTitle").textContent=mode==="in"?"入庫登録":"出庫登録";
  document.getElementById("entryShelf").value=shelf;
- document.getElementById("entryMessage").textContent="QRコードを読み取りました。POS・商品名・数量を入力してください。";
+ document.getElementById("entryQrStatus").textContent=shelf+"番棚下を読み取りました";
+ document.getElementById("entryMessage").textContent="商品のバーコードを撮影してください。";
  document.getElementById("entryForm").dataset.mode=mode;
  document.getElementById("entryOperator").textContent=operatorName();
  showScreen("entry");
  return true;
 }
 
-window.clearOperatorName=()=>sessionStorage.removeItem("tanashitaOperator");
+window.clearOperatorName=()=>{stopQrCamera();stopBarcodeScanner("product");stopBarcodeScanner("entry");sessionStorage.removeItem("tanashitaOperator");};
 document.getElementById("nameForm").addEventListener("submit",event=>{event.preventDefault();const name=document.getElementById("userName").value.trim();if(!name)return;setOperatorName(name);document.getElementById("nameScreen").hidden=true;document.getElementById("app").hidden=false;if(!openEntryFromUrl())showScreen("home")});
 window.showOperatorGate=()=>{if(operatorName()){setOperatorName(operatorName());document.getElementById("nameScreen").hidden=true;document.getElementById("app").hidden=false;if(!openEntryFromUrl())showScreen("home")}else{document.getElementById("app").hidden=true;document.getElementById("nameScreen").hidden=false}};
-let qrStream=null,qrFrame=null,qrCanvas=document.createElement("canvas"),qrContext=qrCanvas.getContext("2d",{willReadFrequently:true});
-async function startQrCamera(){showScreen("scan");const video=document.getElementById("qrVideo");const message=document.getElementById("cameraMessage");try{if(!navigator.mediaDevices?.getUserMedia)throw new Error("このブラウザではカメラを利用できません。");qrStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});video.srcObject=qrStream;await video.play();message.textContent="QRコードを枠内に合わせてください。";scanQrFrame()}catch(error){message.textContent="カメラを起動できませんでした。Safari/Chromeのカメラ許可とHTTPS接続を確認してください。"}}
-function scanQrFrame(){const video=document.getElementById("qrVideo");if(!qrStream||video.readyState!==video.HAVE_ENOUGH_DATA){qrFrame=requestAnimationFrame(scanQrFrame);return}qrCanvas.width=video.videoWidth;qrCanvas.height=video.videoHeight;qrContext.drawImage(video,0,0,qrCanvas.width,qrCanvas.height);if(window.jsQR){const result=jsQR(qrContext.getImageData(0,0,qrCanvas.width,qrCanvas.height).data,qrCanvas.width,qrCanvas.height,{inversionAttempts:"attemptBoth"});if(result){handleEntryQr(result.data);return}}qrFrame=requestAnimationFrame(scanQrFrame)}
-function stopQrCamera(){if(qrFrame)cancelAnimationFrame(qrFrame);qrFrame=null;if(qrStream){qrStream.getTracks().forEach(track=>track.stop());qrStream=null}const video=document.getElementById("qrVideo");if(video)video.srcObject=null}
-function handleEntryQr(value){stopQrCamera();try{const url=new URL(value);const mode=url.searchParams.get("mode"),shelf=url.searchParams.get("shelf");if(url.origin!==location.origin||url.pathname.replace(/index\.html$/,"").replace(/\/$/,"")!==location.pathname.replace(/index\.html$/,"").replace(/\/$/,"")||!["in","out"].includes(mode)||!/^0[1-9]$|^[1-7][0-9]$/.test(shelf||""))throw new Error("QR内容が不正");resetEntryFields();document.getElementById("entryTitle").textContent=mode==="in"?"入庫登録":"出庫登録";document.getElementById("entryShelf").value=shelf;document.getElementById("entryMessage").textContent="QRを読み取りました。POS・商品名・数量を入力してください。";document.getElementById("entryForm").dataset.mode=mode;document.getElementById("entryOperator").textContent=operatorName();showScreen("entry")}catch{document.getElementById("cameraMessage").textContent="このQRコードは入出庫用ではありません。入庫または出庫QRを読み取ってください。";showScreen("scan");startQrCamera()}}
+let qrStream=null,qrGeneration=0,qrBusy=false;
+const qrCanvas=document.createElement("canvas"),qrContext=qrCanvas.getContext("2d",{willReadFrequently:true});
+const qrVideo=document.getElementById("qrVideo"),qrCapture=document.getElementById("captureQrButton"),qrMessage=document.getElementById("cameraMessage");
+function stopQrCamera(){
+ qrGeneration++;qrBusy=false;qrCapture.disabled=true;
+ if(qrStream){qrStream.getTracks().forEach(track=>track.stop());qrStream=null}
+ qrVideo.srcObject=null;
+}
+async function startQrCamera(){
+ if(window.stockBusy)return;
+ if(!document.getElementById("scan").classList.contains("active"))showScreen("scan");
+ stopQrCamera();
+ const generation=qrGeneration;
+ qrMessage.textContent="カメラを起動しています…";
+ try{
+  if(!navigator.mediaDevices?.getUserMedia)throw Error("camera unavailable");
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});
+  if(generation!==qrGeneration||!document.getElementById("scan").classList.contains("active")||document.getElementById("app").hidden){stream.getTracks().forEach(t=>t.stop());return}
+  qrStream=stream;qrVideo.srcObject=stream;await qrVideo.play();
+  if(generation!==qrGeneration)return;
+  qrCapture.disabled=false;qrMessage.textContent="QRコード1つを白い枠内に合わせて、右の撮影ボタンを押してください。";
+ }catch(error){if(generation!==qrGeneration)return;stopQrCamera();qrMessage.textContent="カメラを起動できません。カメラ許可を確認して開き直してください。"}
+}
+function parseEntryQr(value){
+ const url=new URL(value);
+ const path=p=>p.replace(/index\.html$/,"").replace(/\/$/,"");
+ const modes=url.searchParams.getAll("mode"),shelves=url.searchParams.getAll("shelf");
+ const mode=modes[0],shelf=shelves[0];
+ if(url.origin!==location.origin||path(url.pathname)!==path(location.pathname)||modes.length!==1||shelves.length!==1||!["in","out"].includes(mode)||!/^(0[1-9]|[1-7][0-9])$/.test(shelf||""))throw Error("入出庫用のQRコードではありません。");
+ return {mode,shelf};
+}
+function captureEntryQr(){
+ if(qrBusy||!qrStream||!qrVideo.videoWidth||!qrVideo.videoHeight)return;
+ qrBusy=true;qrCapture.disabled=true;
+ try{
+  if(typeof window.jsQR!=="function")throw Error("QR読み取り機能を読み込めません。再読み込みしてください。");
+  const vr=qrVideo.getBoundingClientRect(),fr=document.querySelector("#scan .scan-frame").getBoundingClientRect();
+  const w=qrVideo.videoWidth,h=qrVideo.videoHeight;
+  const scale=Math.max(vr.width/w,vr.height/h);
+  if(!Number.isFinite(scale)||scale<=0)throw Error("カメラ映像を準備しています。");
+  const left=vr.left+(vr.width-w*scale)/2,top=vr.top+(vr.height-h*scale)/2;
+  const x=Math.max(0,Math.ceil((fr.left+3-left)/scale)),y=Math.max(0,Math.ceil((fr.top+3-top)/scale));
+  const right=Math.min(w,Math.floor((fr.right-3-left)/scale)),bottom=Math.min(h,Math.floor((fr.bottom-3-top)/scale));
+  if(right<=x||bottom<=y)throw Error("撮影枠を確認してください。");
+  qrCanvas.width=right-x;qrCanvas.height=bottom-y;
+  qrContext.drawImage(qrVideo,x,y,right-x,bottom-y,0,0,qrCanvas.width,qrCanvas.height);
+  const result=window.jsQR(qrContext.getImageData(0,0,qrCanvas.width,qrCanvas.height).data,qrCanvas.width,qrCanvas.height,{inversionAttempts:"attemptBoth"});
+  if(!result)throw Error("読み取れませんでした。QRコード1つを枠内に収めて再撮影してください。");
+  const {mode,shelf}=parseEntryQr(result.data);
+  stopQrCamera();
+  resetEntryFields();
+  document.getElementById("entryTitle").textContent=mode==="in"?"入庫登録":"出庫登録";
+  document.getElementById("entryShelf").value=shelf;
+  document.getElementById("entryQrStatus").textContent=shelf+"番棚下を読み取りました";
+  document.getElementById("entryMessage").textContent="商品のバーコードを撮影してください。";
+  document.getElementById("entryForm").dataset.mode=mode;
+  document.getElementById("entryOperator").textContent=operatorName();
+  showScreen("entry");
+ }catch(error){qrMessage.textContent=error.message||"読み取れませんでした。再撮影してください。";}
+ finally{qrBusy=false;qrCapture.disabled=!qrStream;}
+}
+qrCapture.addEventListener("click",captureEntryQr);
 document.getElementById("startQrButton").addEventListener("click",startQrCamera);
-document.getElementById("stopCameraButton").addEventListener("click",()=>{stopQrCamera();showScreen("home")});
+document.getElementById("stopCameraButton").addEventListener("click",()=>{stopQrCamera();goBack()});
+window.addEventListener("pagehide",stopQrCamera);
 const barcodeScanners={};
 const barcodeHints=new Map();
 if(window.ZXing)barcodeHints.set(ZXing.DecodeHintType.TRY_HARDER,true);
