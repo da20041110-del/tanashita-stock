@@ -566,10 +566,29 @@ function stopBarcodeScanner(kind){
  s.stream=null;s.video.pause();s.video.srcObject=null;
  s.camera.hidden=true;s.actions.hidden=true;
 }
+// Bring the preview and both shutter controls into the usable phone viewport.
+function revealBarcodeControls(s,generation,behavior="smooth"){
+ requestAnimationFrame(()=>{
+  if(s.generation!==generation||s.camera.hidden||s.actions.hidden||!s.camera.getClientRects().length)return;
+  const viewport=window.visualViewport;
+  const top=viewport?.offsetTop||0;
+  const bottom=top+(viewport?.height||window.innerHeight)-16;
+  const header=document.querySelector(".topbar");
+  const usableTop=Math.max(top,header?.getBoundingClientRect().bottom||0)+12;
+  const camera=s.camera.getBoundingClientRect();
+  const actions=s.actions.getBoundingClientRect();
+  if(camera.top>=usableTop&&actions.bottom<=bottom)return;
+  // Prioritize the capture and clear buttons when the entire block cannot fit.
+  const shift=actions.bottom>bottom?actions.bottom-bottom:camera.top-usableTop;
+  if(Math.abs(shift)>1)window.scrollBy({top:shift,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":behavior});
+ });
+}
 async function startBarcodeScanner(kind){
  const s=barcodeScanners[kind];stopBarcodeScanner(kind);
  const generation=s.generation;
  s.camera.hidden=false;s.actions.hidden=false;s.message.textContent="カメラを起動しています…";
+ if(document.activeElement instanceof HTMLInputElement)document.activeElement.blur();
+ revealBarcodeControls(s,generation);
  if(!navigator.mediaDevices?.getUserMedia){s.message.textContent="このブラウザではカメラを利用できません。";return}
  try{
   s.active=true;
@@ -587,6 +606,7 @@ async function startBarcodeScanner(kind){
   }catch(e){console.debug("カメラ自動調整は端末側に委ねます",e)}}
   if(generation!==s.generation)return;
   s.message.textContent="バーコードを枠内に合わせ、撮影してください。";
+  revealBarcodeControls(s,generation);
  }catch(e){if(generation!==s.generation)return;stopBarcodeScanner(kind);s.message.textContent="カメラを起動できません。ブラウザのカメラ許可を確認してください。";console.error(e)}
 }
 async function focusBarcodeCamera(kind,event){

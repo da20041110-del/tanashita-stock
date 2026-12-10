@@ -126,3 +126,7 @@
 #entryTitle{font-size:32px;font-weight:800;line-height:1.25;letter-spacing:.02em;margin:12px 0 14px}
 #entryTitle[data-mode="in"]{color:#137542}
 #entryTitle[data-mode="out"]{color:#c52232}
+
+/* Keep shutter controls reachable on short phone viewports. */
+@media(max-height:520px){.barcode-camera{height:clamp(110px,35dvh,220px);min-height:0;max-height:none}}
+.barcode-actions{scroll-margin-bottom:16px}
