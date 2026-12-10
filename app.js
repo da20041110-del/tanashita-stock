@@ -408,6 +408,7 @@ mapViewport.addEventListener("click",event=>{
 
 const screenHistory=[];
 function showScreen(id,{remember=true}={}){
+ if(window.stockBusy)return;
  const current=document.querySelector(".screen.active")?.id;
  if(current==="map"&&id!=="map")mapViewSaved={width:mapWidth,left:mapViewport.scrollLeft,top:mapViewport.scrollTop};
  if(remember&&current&&current!==id)screenHistory.push(current);
@@ -426,8 +427,11 @@ function showScreen(id,{remember=true}={}){
  }
  if(id==="shelf"){const n=document.getElementById("shelfQuery").value;document.querySelector("#shelf h2").textContent=n?"棚下 No."+n+" の在庫":"棚番号から探す"}
  window.scrollTo({top:0,behavior:"smooth"});
+ window.onStockScreen?.(id);
 }
+window.openStockShelf=()=>showScreen("shelf");
 function goBack(){
+ if(window.stockBusy)return;
  const previous=screenHistory.pop()||"home";
  if(previous!=="scan")stopQrCamera();
  showScreen(previous,{remember:false});
@@ -440,10 +444,15 @@ document.querySelectorAll("[data-screen]").forEach(button=>button.addEventListen
 const operatorName=()=>sessionStorage.getItem("tanashitaOperator")||"";
 
 function setOperatorName(name){sessionStorage.setItem("tanashitaOperator",name);document.getElementById("activeUserName").textContent=name;document.getElementById("entryOperator").textContent=name}
+function resetEntryFields(){
+ const f=document.getElementById("entryForm");f.reset();
+ document.getElementById("entryBarcodeMessage").textContent="";
+}
 function openEntryFromUrl(){
  const params=new URLSearchParams(window.location.search);
  const mode=params.get("mode"),shelf=params.get("shelf");
  if(!["in","out"].includes(mode)||!/^0[1-9]$|^[1-7][0-9]$/.test(shelf||""))return false;
+ resetEntryFields();
  document.getElementById("entryTitle").textContent=mode==="in"?"入庫登録":"出庫登録";
  document.getElementById("entryShelf").value=shelf;
  document.getElementById("entryMessage").textContent="QRコードを読み取りました。POS・商品名・数量を入力してください。";
@@ -460,7 +469,7 @@ let qrStream=null,qrFrame=null,qrCanvas=document.createElement("canvas"),qrConte
 async function startQrCamera(){showScreen("scan");const video=document.getElementById("qrVideo");const message=document.getElementById("cameraMessage");try{if(!navigator.mediaDevices?.getUserMedia)throw new Error("このブラウザではカメラを利用できません。");qrStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});video.srcObject=qrStream;await video.play();message.textContent="QRコードを枠内に合わせてください。";scanQrFrame()}catch(error){message.textContent="カメラを起動できませんでした。Safari/Chromeのカメラ許可とHTTPS接続を確認してください。"}}
 function scanQrFrame(){const video=document.getElementById("qrVideo");if(!qrStream||video.readyState!==video.HAVE_ENOUGH_DATA){qrFrame=requestAnimationFrame(scanQrFrame);return}qrCanvas.width=video.videoWidth;qrCanvas.height=video.videoHeight;qrContext.drawImage(video,0,0,qrCanvas.width,qrCanvas.height);if(window.jsQR){const result=jsQR(qrContext.getImageData(0,0,qrCanvas.width,qrCanvas.height).data,qrCanvas.width,qrCanvas.height,{inversionAttempts:"attemptBoth"});if(result){handleEntryQr(result.data);return}}qrFrame=requestAnimationFrame(scanQrFrame)}
 function stopQrCamera(){if(qrFrame)cancelAnimationFrame(qrFrame);qrFrame=null;if(qrStream){qrStream.getTracks().forEach(track=>track.stop());qrStream=null}const video=document.getElementById("qrVideo");if(video)video.srcObject=null}
-function handleEntryQr(value){stopQrCamera();try{const url=new URL(value);const mode=url.searchParams.get("mode"),shelf=url.searchParams.get("shelf");if(!["in","out"].includes(mode)||!/^0[1-9]$|^[1-7][0-9]$/.test(shelf||""))throw new Error("QR内容が不正");document.getElementById("entryTitle").textContent=mode==="in"?"入庫登録":"出庫登録";document.getElementById("entryShelf").value=shelf;document.getElementById("entryMessage").textContent="QRを読み取りました。POS・商品名・数量を入力してください。";document.getElementById("entryForm").dataset.mode=mode;document.getElementById("entryOperator").textContent=operatorName();showScreen("entry")}catch{document.getElementById("cameraMessage").textContent="このQRコードは入出庫用ではありません。入庫または出庫QRを読み取ってください。";showScreen("scan");startQrCamera()}}
+function handleEntryQr(value){stopQrCamera();try{const url=new URL(value);const mode=url.searchParams.get("mode"),shelf=url.searchParams.get("shelf");if(url.origin!==location.origin||url.pathname.replace(/index\.html$/,"").replace(/\/$/,"")!==location.pathname.replace(/index\.html$/,"").replace(/\/$/,"")||!["in","out"].includes(mode)||!/^0[1-9]$|^[1-7][0-9]$/.test(shelf||""))throw new Error("QR内容が不正");resetEntryFields();document.getElementById("entryTitle").textContent=mode==="in"?"入庫登録":"出庫登録";document.getElementById("entryShelf").value=shelf;document.getElementById("entryMessage").textContent="QRを読み取りました。POS・商品名・数量を入力してください。";document.getElementById("entryForm").dataset.mode=mode;document.getElementById("entryOperator").textContent=operatorName();showScreen("entry")}catch{document.getElementById("cameraMessage").textContent="このQRコードは入出庫用ではありません。入庫または出庫QRを読み取ってください。";showScreen("scan");startQrCamera()}}
 document.getElementById("startQrButton").addEventListener("click",startQrCamera);
 document.getElementById("stopCameraButton").addEventListener("click",()=>{stopQrCamera();showScreen("home")});
 const barcodeScanners={};
@@ -539,8 +548,10 @@ createBarcodeScanner("product",{start:"startBarcodeButton",video:"barcodeVideo",
  document.getElementById("searchProductButton").click();
  document.getElementById("barcodeMessage").textContent="読み取り成功："+code+"。検索ボタンを押してください。";
 });
-document.getElementById("entryForm").addEventListener("submit",event=>{event.preventDefault();const data=new FormData(event.currentTarget);const pos=String(data.get("pos")).replace(/\s/g,"");const qty=Number(data.get("qty"));if(!/^\d{13}$/.test(pos)){document.getElementById("entryMessage").textContent="POSは13桁で入力してください。";return}if(!Number.isInteger(qty)||qty<1||qty>9999){document.getElementById("entryMessage").textContent="数量は1〜9999の整数で入力してください。";return}document.getElementById("entryMessage").textContent="入力内容を確認しました。現在はテスト画面のため、在庫データへの保存は行っていません。"});
+document.getElementById("entryForm").addEventListener("submit",event=>{event.preventDefault();if(!window.submitStockEntry){document.getElementById("entryMessage").textContent="在庫機能を読み込めません。再読み込みしてください。";return}window.submitStockEntry(event.currentTarget);});
 function activateProductSearchMode(mode,focus=true){
+ window.clearProductStock?.();
+ document.getElementById("productResults").replaceChildren();
  document.querySelectorAll("[data-search-mode]").forEach(b=>b.classList.toggle("active",b.dataset.searchMode===mode));
  document.getElementById("posSearchPanel").hidden=mode!=="pos";
  document.getElementById("barcodeSearchPanel").hidden=mode!=="barcode";
@@ -579,8 +590,7 @@ async function loadProductCatalog(){
 function selectProduct(pos){
  const product=productCatalog[pos];if(!product)return;
  document.getElementById("productPosQuery").value=pos;
- document.getElementById("entryPos").value=pos;
- document.getElementById("entryProductName").value=product.name;
+ window.showProductStock?.(pos,product.name);
  productResults.replaceChildren();
  const message=document.createElement("p");message.className="muted";message.textContent="選択しました："+product.name+"（"+pos+"）";productResults.append(message);
 }
@@ -599,12 +609,15 @@ document.getElementById("searchProductButton").addEventListener("click",()=>{
  if(!catalogReady){catalogStatus.textContent="商品マスタを読み込み中です。少し待って再検索してください。";return}
  if(mode==="pos"&&!/^\d{13}$/.test(value)){catalogStatus.textContent="POS番号は13桁で入力してください。";return}
  const matches=Object.entries(productCatalog).filter(([pos,product])=>mode==="pos"?pos.includes(value):normalizeSearch(product.name).includes(value)).slice(0,50);
+ window.clearProductStock?.();
  renderProductResults(matches);
+ if(matches.length===1)selectProduct(matches[0][0]);
 });
-document.getElementById("entryPos").addEventListener("change",()=>{
+document.getElementById("entryPos").addEventListener("input",()=>{
  const pos=document.getElementById("entryPos").value.replace(/\s/g,"");
- if(productCatalog[pos])document.getElementById("entryProductName").value=productCatalog[pos].name;
+ document.getElementById("entryProductName").value=productCatalog[pos]?.name||"";
 });
+window.stockCatalogLookup=pos=>catalogReady?productCatalog[pos]?.name||null:null;
 loadProductCatalog();
 
 

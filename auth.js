@@ -1,3 +1,5 @@
+import { getFirestore } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { installStockUi } from "./stock-ui.js?v=stock1";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {
   getAuth,
@@ -18,6 +20,7 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+const stockUi=installStockUi(getFirestore(app));
 const SHARED_ACCOUNT_UID = "0OMf8hMlmPbhApS0yYvwmkoh6WK2";
 
 const loginScreen = document.getElementById("loginScreen");
@@ -31,6 +34,8 @@ const statusLabel = document.getElementById("authStatus");
 let requestedQrModeOpened = false;
 
 function showSignedOut(message = "") {
+  stockUi.signOut();
+  document.getElementById("nameScreen").hidden=true;
   loginScreen.hidden = false;
   appMain.hidden = true;
   logoutButton.hidden = true;
@@ -43,6 +48,7 @@ function showSignedIn() {
   logoutButton.hidden = false;
   statusLabel.textContent = "ログイン中";
   loginMessage.textContent = "";
+  stockUi.signIn();
   window.showOperatorGate?.();
 }
 
