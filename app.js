@@ -433,6 +433,8 @@ function showScreen(id,{remember=true}={}){
 window.openStockShelf=()=>showScreen("shelf");
 function goBack(){
  if(window.stockBusy)return;
+ const current=document.querySelector(".screen.active")?.id;
+ if(current==="entry"&&!confirmDiscardEntry())return;
  const previous=screenHistory.pop()||"home";
  if(previous!=="scan")stopQrCamera();
  showScreen(previous,{remember:false});
@@ -446,6 +448,25 @@ document.querySelectorAll("[data-screen]").forEach(button=>button.addEventListen
 const operatorName=()=>sessionStorage.getItem("tanashitaOperator")||"";
 
 function setOperatorName(name){sessionStorage.setItem("tanashitaOperator",name);document.getElementById("activeUserName").textContent=name;document.getElementById("entryOperator").textContent=name}
+function confirmDiscardEntry(){
+ const form=document.getElementById("entryForm");
+ if(window.hasPendingStockEntry?.()){
+  if(!window.confirm("保存結果がまだ確認できていない登録があります。画面を戻っても登録の確認情報は保持されます。戻りますか？"))return false;
+ }else if(document.getElementById("entryPos").value.trim()||document.getElementById("entryProductName").value.trim()||form.elements.qty.value.trim()||form.elements.qty.validity.badInput){
+  if(!window.confirm("途中まで入力した内容は破棄されます。登録せずに戻りますか？"))return false;
+ }
+ stopBarcodeScanner("entry");
+ resetEntryFields();
+ delete form.dataset.mode;
+ document.getElementById("entryQrStatus").textContent="";
+ document.getElementById("entryMessage").textContent="";
+ const url=new URL(location.href);
+ if(url.searchParams.has("mode")||url.searchParams.has("shelf")){
+  url.searchParams.delete("mode");url.searchParams.delete("shelf");
+  try{history.replaceState(history.state,"",url.href)}catch{}
+ }
+ return true;
+}
 function resetEntryFields(){
  const f=document.getElementById("entryForm");f.reset();
  document.getElementById("entryBarcodeMessage").textContent="";
@@ -538,19 +559,22 @@ const barcodeHints=new Map();
 if(window.ZXing)barcodeHints.set(ZXing.DecodeHintType.TRY_HARDER,true);
 function stopBarcodeScanner(kind){
  const s=barcodeScanners[kind];if(!s)return;
- s.active=false;s.busy=false;
+ s.generation++;s.active=false;s.busy=false;s.capture.disabled=false;s.capture.textContent="撮影";
  if(s.stream)s.stream.getTracks().forEach(track=>track.stop());
  s.stream=null;s.video.pause();s.video.srcObject=null;
  s.camera.hidden=true;s.actions.hidden=true;
 }
 async function startBarcodeScanner(kind){
  const s=barcodeScanners[kind];stopBarcodeScanner(kind);
+ const generation=s.generation;
  s.camera.hidden=false;s.actions.hidden=false;s.message.textContent="カメラを起動しています…";
  if(!navigator.mediaDevices?.getUserMedia){s.message.textContent="このブラウザではカメラを利用できません。";return}
  try{
   s.active=true;
-  s.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}}});
-  s.video.srcObject=s.stream;await s.video.play();
+  const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}}});
+  if(generation!==s.generation){stream.getTracks().forEach(t=>t.stop());return}
+  s.stream=stream;s.video.srcObject=stream;await s.video.play();
+  if(generation!==s.generation)return;
   const track=s.stream.getVideoTracks()[0];
   if(track?.applyConstraints){try{
    const caps=track.getCapabilities?track.getCapabilities():{},advanced={};
@@ -559,8 +583,9 @@ async function startBarcodeScanner(kind){
    if(caps.whiteBalanceMode?.includes("continuous"))advanced.whiteBalanceMode="continuous";
    if(Object.keys(advanced).length)await track.applyConstraints({advanced:[advanced]});
   }catch(e){console.debug("カメラ自動調整は端末側に委ねます",e)}}
+  if(generation!==s.generation)return;
   s.message.textContent="バーコードを枠内に合わせ、撮影してください。";
- }catch(e){stopBarcodeScanner(kind);s.message.textContent="カメラを起動できません。ブラウザのカメラ許可を確認してください。";console.error(e)}
+ }catch(e){if(generation!==s.generation)return;stopBarcodeScanner(kind);s.message.textContent="カメラを起動できません。ブラウザのカメラ許可を確認してください。";console.error(e)}
 }
 async function focusBarcodeCamera(kind,event){
  const s=barcodeScanners[kind];if(!s.stream)return;
@@ -573,6 +598,7 @@ async function focusBarcodeCamera(kind,event){
 async function captureBarcodeFor(kind){
  const s=barcodeScanners[kind];if(s.busy||!s.video.videoWidth||!s.video.videoHeight){s.message.textContent="カメラ映像を準備しています。少し待ってから撮影してください。";return}
  if(!window.ZXing){s.message.textContent="バーコード読取機能を読み込めません。再読み込みしてください。";return}
+ const generation=s.generation;
  s.busy=true;s.capture.textContent="読取中...";s.capture.disabled=true;
  try{
   const canvas=document.createElement("canvas");canvas.width=s.video.videoWidth;canvas.height=s.video.videoHeight;
@@ -580,17 +606,18 @@ async function captureBarcodeFor(kind){
   const imageUrl=canvas.toDataURL("image/jpeg",0.96),reader=new ZXing.BrowserMultiFormatReader(barcodeHints);
   let result=null,lastError=null;
   for(let attempt=0;attempt<3&&!result;attempt++){try{result=await reader.decodeFromImageUrl(imageUrl)}catch(e){lastError=e;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,120))}}
+  if(generation!==s.generation)return;
   if(!result){s.message.textContent="読み取れませんでした。バーコードを枠内に大きく映し、画面をタップしてピントを合わせて再撮影してください。";console.debug("Barcode not found",lastError);return}
   const raw=String(result.text).replace(/\s/g,"");
   let code=raw;
   if(/^\d{12}$/.test(code))code="0"+code;
   if(!/^\d{13}$/.test(code)){s.message.textContent="13桁のPOSバーコードを読み取ってください。";return}
   s.onResult(code);s.message.textContent="読み取り成功："+code;stopBarcodeScanner(kind);
- }catch(e){s.message.textContent="読み取りに失敗しました。位置や明るさを調整して再撮影してください。";console.error(e)}
- finally{s.busy=false;s.capture.disabled=false;s.capture.textContent="撮影"}
+ }catch(e){if(generation===s.generation){s.message.textContent="読み取りに失敗しました。位置や明るさを調整して再撮影してください。";console.error(e)}}
+ finally{if(generation===s.generation){s.busy=false;s.capture.disabled=false;s.capture.textContent="撮影"}}
 }
 function createBarcodeScanner(kind,ids,onResult){
- const s={video:document.getElementById(ids.video),camera:document.getElementById(ids.camera),actions:document.getElementById(ids.actions),message:document.getElementById(ids.message),capture:document.getElementById(ids.capture),stream:null,active:false,busy:false,onResult};
+ const s={video:document.getElementById(ids.video),camera:document.getElementById(ids.camera),actions:document.getElementById(ids.actions),message:document.getElementById(ids.message),capture:document.getElementById(ids.capture),stream:null,active:false,busy:false,generation:0,onResult};
  barcodeScanners[kind]=s;
  document.getElementById(ids.start).addEventListener("click",()=>startBarcodeScanner(kind));
  s.capture.addEventListener("click",()=>captureBarcodeFor(kind));

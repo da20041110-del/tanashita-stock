@@ -1,5 +1,5 @@
 import { getFirestore } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import { installStockUi } from "./stock-ui.js?v=stock1";
+import { installStockUi } from "./stock-ui.js?v=entrycancel1";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {
   getAuth,

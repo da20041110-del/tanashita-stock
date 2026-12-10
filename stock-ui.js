@@ -75,9 +75,11 @@ export function installStockUi(db){
  window.clearProductStock=()=>{productSelection=null;stop();$("productStock").replaceChildren()};
  $("shelfQuery").addEventListener("change",showShelf);
  window.addEventListener("storage",e=>{if(e.key===pendingKey)renderPending()});
+ window.hasPendingStockEntry=()=>{try{return !!pending()}catch{return true}};
  function setBusy(v){
   busy=v;window.stockBusy=v;
   $("logoutButton").disabled=v;
+  $("entryBackButton").disabled=v;
   $("retryStockButton").disabled=v;
   for(const field of form.querySelectorAll("button,input"))field.disabled=v;
  }
