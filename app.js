@@ -334,12 +334,23 @@ Object.entries(mapPositions).forEach(([number,[x,y]])=>{
 const mapViewport=document.getElementById("mapViewport");
 let mapWidth=1440;
 let mapViewSaved=null;
+function mapFitWidth(){
+ const availableWidth=mapViewport.clientWidth;
+ const maxHeight=parseFloat(getComputedStyle(mapViewport).maxHeight);
+ const availableHeight=Number.isFinite(maxHeight)?maxHeight-2:window.innerHeight*0.66-2;
+ return Math.max(1,Math.floor(Math.min(availableWidth,availableHeight*1556/952)));
+}
+function fitMap(){
+ setMapWidth(mapFitWidth(),false);
+ mapViewport.scrollLeft=0;
+ mapViewport.scrollTop=0;
+}
 function setMapWidth(width,keepCenter=true){
  const oldWidth=shelfMap.clientWidth||mapWidth;
  const oldHeight=shelfMap.clientHeight||oldWidth*952/1556;
  const centerX=(mapViewport.scrollLeft+mapViewport.clientWidth/2)/oldWidth;
  const centerY=(mapViewport.scrollTop+mapViewport.clientHeight/2)/oldHeight;
- mapWidth=Math.max(300,Math.min(2400,Math.round(width)));
+ mapWidth=Math.max(mapFitWidth(),Math.min(2400,Math.round(width)));
  shelfMap.style.width=mapWidth+"px";
  shelfMap.style.setProperty("--map-font",Math.max(6,Math.round(mapWidth/100))+"px");
  document.getElementById("mapZoomLevel").textContent=Math.round(mapWidth/1440*100)+"%";
@@ -348,9 +359,9 @@ function setMapWidth(width,keepCenter=true){
   mapViewport.scrollTop=Math.max(0,centerY*mapWidth*952/1556-mapViewport.clientHeight/2);
  }
 }
-document.getElementById("mapZoomIn").addEventListener("click",()=>setMapWidth(Math.max(900,mapWidth*1.35)));
-document.getElementById("mapZoomOut").addEventListener("click",()=>setMapWidth(Math.max(mapViewport.clientWidth,mapWidth/1.35)));
-document.getElementById("mapFit").addEventListener("click",()=>{setMapWidth(mapViewport.clientWidth,false);mapViewport.scrollTo(0,0)});
+document.getElementById("mapZoomIn").addEventListener("click",()=>setMapWidth(mapWidth*1.35));
+document.getElementById("mapZoomOut").addEventListener("click",()=>setMapWidth(mapWidth/1.35));
+document.getElementById("mapFit").addEventListener("click",fitMap);
 document.getElementById("mapReadable").addEventListener("click",()=>setMapWidth(1440));
 
 // Two-finger map-only zoom. Preserve the point between the fingers,
@@ -379,7 +390,7 @@ mapViewport.addEventListener("touchmove",event=>{
  const viewport=mapViewport.getBoundingClientRect();
  const x=p.x-viewport.left-mapViewport.clientLeft;
  const y=p.y-viewport.top-mapViewport.clientTop;
- setMapWidth(Math.max(mapViewport.clientWidth,mapPinch.width*p.distance/mapPinch.distance),false);
+ setMapWidth(mapPinch.width*p.distance/mapPinch.distance,false);
  mapViewport.scrollLeft=mapPinch.anchorX*shelfMap.clientWidth-x;
  mapViewport.scrollTop=mapPinch.anchorY*shelfMap.clientHeight-y;
  blockMapClickUntil=performance.now()+500;
@@ -398,12 +409,21 @@ mapViewport.addEventListener("click",event=>{
 const screenHistory=[];
 function showScreen(id,{remember=true}={}){
  const current=document.querySelector(".screen.active")?.id;
- if(current==="map"&&id!=="map")mapViewSaved={left:mapViewport.scrollLeft,top:mapViewport.scrollTop};
+ if(current==="map"&&id!=="map")mapViewSaved={width:mapWidth,left:mapViewport.scrollLeft,top:mapViewport.scrollTop};
  if(remember&&current&&current!==id)screenHistory.push(current);
  if(id!=="product")stopBarcodeScanner("product");
  if(id!=="entry")stopBarcodeScanner("entry");
  document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active",s.id===id));
- if(id==="map"&&mapViewSaved){mapViewport.scrollLeft=mapViewSaved.left;mapViewport.scrollTop=mapViewSaved.top;}
+ if(id==="map"&&current!=="map"){
+  if(!remember&&mapViewSaved){
+   setMapWidth(mapViewSaved.width,false);
+   mapViewport.scrollLeft=mapViewSaved.left;
+   mapViewport.scrollTop=mapViewSaved.top;
+  }else{
+   mapViewSaved=null;
+   fitMap();
+  }
+ }
  if(id==="shelf"){const n=document.getElementById("shelfQuery").value;document.querySelector("#shelf h2").textContent=n?"棚下 No."+n+" の在庫":"棚番号から探す"}
  window.scrollTo({top:0,behavior:"smooth"});
 }
