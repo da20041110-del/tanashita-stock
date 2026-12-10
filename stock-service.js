@@ -26,7 +26,7 @@ export async function applyStockMovement(db, input, sdk) {
   const productRef = doc(db, "products", pos);
   const movementRef = doc(db, "movements", operationId);
 
-  return runTransaction(db, async (transaction) => {
+  const execute = () => runTransaction(db, async (transaction) => {
     // 同じ操作IDの再送は二重計上せず、最初の結果を返す。
     const movementSnap = await transaction.get(movementRef);
     if (movementSnap.exists()) {
@@ -77,4 +77,14 @@ export async function applyStockMovement(db, input, sdk) {
     });
     return { duplicate: false, ...change, pos, shelfNo, name: productName, type };
   });
+  // Some concurrent first-time writes are rejected by the rules before the SDK
+  // can report a transaction conflict. Start a fresh transaction with the same
+  // operation ID; never loosen the rules or reuse a stale balance.
+  for (let attempt=0; ; attempt++) {
+    try { return await execute(); }
+    catch (error) {
+      if (!["permission-denied","aborted"].includes(error.code) || attempt>=3) throw error;
+      await new Promise(resolve=>setTimeout(resolve, 100*(attempt+1)));
+    }
+  }
 }
