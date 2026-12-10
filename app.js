@@ -477,6 +477,7 @@ function openEntryFromUrl(){
  if(!["in","out"].includes(mode)||!/^0[1-9]$|^[1-7][0-9]$/.test(shelf||""))return false;
  resetEntryFields();
  document.getElementById("entryTitle").textContent=mode==="in"?"入庫登録":"出庫登録";
+ document.getElementById("entryTitle").dataset.mode=mode;
  document.getElementById("entryShelf").value=shelf;
  document.getElementById("entryQrStatus").textContent=shelf+"番棚下を読み取りました";
  document.getElementById("entryMessage").textContent="商品のバーコードを撮影してください。";
@@ -541,6 +542,7 @@ function captureEntryQr(){
   stopQrCamera();
   resetEntryFields();
   document.getElementById("entryTitle").textContent=mode==="in"?"入庫登録":"出庫登録";
+ document.getElementById("entryTitle").dataset.mode=mode;
   document.getElementById("entryShelf").value=shelf;
   document.getElementById("entryQrStatus").textContent=shelf+"番棚下を読み取りました";
   document.getElementById("entryMessage").textContent="商品のバーコードを撮影してください。";

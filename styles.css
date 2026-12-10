@@ -121,3 +121,8 @@
 
 /* Manual QR shutter to the right of the camera; no automatic decoding. */
 .qr-capture-layout{display:grid;grid-template-columns:minmax(0,1fr) 64px;align-items:center;gap:10px;margin-top:18px}.qr-capture-layout .camera-wrap{margin-top:0;min-height:0;aspect-ratio:4/3}.qr-capture-layout .camera-wrap video{position:absolute;inset:0;width:100%;height:100%;min-height:0;max-height:none;object-fit:cover;object-position:center}.qr-capture-layout .scan-frame{left:50%;top:50%;width:58%;height:auto;aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid white;border-radius:10px;box-shadow:0 0 0 999px #0005;box-sizing:border-box}#captureQrButton{display:grid;justify-items:center;gap:7px;border:0;background:transparent;color:#172b4d;font-size:13px;font-weight:800;padding:5px 0;cursor:pointer;touch-action:manipulation}#captureQrButton:disabled{opacity:.4;cursor:default}.qr-shutter{width:56px;height:56px;border:3px solid #172b4d;background:#fff;border-radius:50%;box-shadow:inset 0 0 0 4px #fff;display:block}.qr-shutter:after{content:"";display:block;margin:5px;width:40px;height:40px;border-radius:50%;background:#172b4d}#captureQrButton:active:not(:disabled) .qr-shutter{transform:scale(.94)}.entry-qr-success{margin:10px 0;padding:12px;border-radius:10px;background:#e8f4ed;color:#206444;font-size:17px;font-weight:750}.entry-qr-success:empty{display:none}
+
+/* Distinguish incoming and outgoing stock entry at a glance. */
+#entryTitle{font-size:32px;font-weight:800;line-height:1.25;letter-spacing:.02em;margin:12px 0 14px}
+#entryTitle[data-mode="in"]{color:#137542}
+#entryTitle[data-mode="out"]{color:#c52232}
