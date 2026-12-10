@@ -22,17 +22,18 @@ Object.entries(mapPositions).forEach(([number,[x,y]])=>{
  shelfMap.append(button);
 });
 
-const screenHistory=["home"];
+const screenHistory=[];
 function showScreen(id,{remember=true}={}){
  const current=document.querySelector(".screen.active")?.id;
  if(remember&&current&&current!==id)screenHistory.push(current);
+ if(id!=="product")stopBarcodeScanner("product");
+ if(id!=="entry")stopBarcodeScanner("entry");
  document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active",s.id===id));
  if(id==="shelf"){const n=document.getElementById("shelfQuery").value;document.querySelector("#shelf h2").textContent=n?"棚下 No."+n+" の在庫":"棚番号から探す"}
  window.scrollTo({top:0,behavior:"smooth"});
 }
 function goBack(){
- if(screenHistory.length>1)screenHistory.pop();
- const previous=screenHistory[screenHistory.length-1]||"home";
+ const previous=screenHistory.pop()||"home";
  if(previous!=="scan")stopQrCamera();
  showScreen(previous,{remember:false});
 }
@@ -139,17 +140,18 @@ createBarcodeScanner("entry",{start:"startEntryBarcodeButton",video:"entryBarcod
 });
 createBarcodeScanner("product",{start:"startBarcodeButton",video:"barcodeVideo",camera:"productBarcodeCamera",actions:"productBarcodeActions",message:"barcodeMessage",capture:"captureProductBarcodeButton",clear:"clearProductBarcodeButton"},code=>{
  document.getElementById("productPosQuery").value=code;
- document.querySelector('[data-search-mode="pos"]').click();
+ activateProductSearchMode("pos",false);
+ document.getElementById("searchProductButton").click();
  document.getElementById("barcodeMessage").textContent="読み取り成功："+code+"。検索ボタンを押してください。";
 });
 document.getElementById("entryForm").addEventListener("submit",event=>{event.preventDefault();const data=new FormData(event.currentTarget);const pos=String(data.get("pos")).replace(/\s/g,"");const qty=Number(data.get("qty"));if(!/^\d{13}$/.test(pos)){document.getElementById("entryMessage").textContent="POSは13桁で入力してください。";return}if(!Number.isInteger(qty)||qty<1||qty>9999){document.getElementById("entryMessage").textContent="数量は1〜9999の整数で入力してください。";return}document.getElementById("entryMessage").textContent="入力内容を確認しました。現在はテスト画面のため、在庫データへの保存は行っていません。"});
-function activateProductSearchMode(mode){
+function activateProductSearchMode(mode,focus=true){
  document.querySelectorAll("[data-search-mode]").forEach(b=>b.classList.toggle("active",b.dataset.searchMode===mode));
  document.getElementById("posSearchPanel").hidden=mode!=="pos";
  document.getElementById("barcodeSearchPanel").hidden=mode!=="barcode";
  document.getElementById("nameSearchPanel").hidden=mode!=="name";
  if(mode!=="barcode")stopBarcodeScanner("product");
- if(mode==="pos"){
+ if(mode==="pos"&&focus){
   const input=document.getElementById("productPosQuery");
   input.focus({preventScroll:true});
   setTimeout(()=>input.focus(),80);
@@ -195,6 +197,7 @@ function renderProductResults(matches){
 }
 document.getElementById("searchProductButton").addEventListener("click",()=>{
  const mode=document.querySelector("[data-search-mode].active")?.dataset.searchMode;
+ if(mode==="barcode"){catalogStatus.textContent="バーコードを撮影してください。";return}
  const raw=mode==="pos"?document.getElementById("productPosQuery").value:document.getElementById("productNameQuery").value;
  const value=normalizeSearch(raw);
  if(!value){catalogStatus.textContent="検索する値を入力してください。";return}
@@ -209,28 +212,6 @@ document.getElementById("entryPos").addEventListener("change",()=>{
 });
 loadProductCatalog();
 
-
-let barcodeReader=null;
-document.getElementById("startBarcodeButton").addEventListener("click",async()=>{
- const message=document.getElementById("barcodeMessage"),video=document.getElementById("barcodeVideo");
- message.textContent="カメラを起動しています…";video.hidden=false;
- try{
-  if(!window.ZXing?.BrowserMultiFormatReader)throw new Error("バーコード読取ライブラリを読み込めません。");
-  barcodeReader=new ZXing.BrowserMultiFormatReader();
-  await barcodeReader.decodeFromVideoDevice(undefined,video,(result,error)=>{
-   if(result){
-    const code=result.getText();
-    if(/^\d{8}$|^\d{12,13}$/.test(code)){
-     document.getElementById("productPosQuery").value=code.length===12?"0"+code:code;
-     document.querySelector('[data-search-mode="pos"]').click();
-     message.textContent="バーコードを読み取りました。検索ボタンを押してください。";
-     barcodeReader?.reset();barcodeReader=null;video.hidden=true;
-    }
-   }
-  });
-  message.textContent="商品バーコードをカメラに映してください。";
- }catch(error){message.textContent="カメラを起動できませんでした。ブラウザのカメラ許可と通信状態を確認してください。";video.hidden=true}
-});
 
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
 const shareButton=document.getElementById("shareButton"),shareDialog=document.getElementById("shareDialog"),closeShareButton=document.getElementById("closeShareButton"),copyLinkButton=document.getElementById("copyLinkButton"),nativeShareButton=document.getElementById("nativeShareButton"),showQrButton=document.getElementById("showQrButton"),shareUrlText=document.getElementById("shareUrlText"),shareQrPanel=document.getElementById("shareQrPanel"),shareQrCode=document.getElementById("shareQrCode"),shareMessage=document.getElementById("shareMessage");
