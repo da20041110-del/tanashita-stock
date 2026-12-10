@@ -45,12 +45,62 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 在庫・履歴の許可ルールは専用のEmulatorテストが揃うまで閉じておく。
+    // Each stock update must create a matching, immutable movement in the same atomic write.
+    function validShelf(s) { return s is string && s.matches('^(0[1-9]|[1-7][0-9])$'); }
+    function validId(id) { return id is string && id.matches('^[A-Za-z0-9_-]{16,80}$'); }
+    function validBalance(n) { return n is int && n >= 0 && n <= 999999999; }
+    function stockPath(pos, shelf) {
+      return /databases/$(database)/documents/stock/$(pos + '_' + shelf);
+    }
+    function movementPath(id) { return /databases/$(database)/documents/movements/$(id); }
+    function productPath(pos) { return /databases/$(database)/documents/products/$(pos); }
+    function oldBalance(path) { return exists(path) ? get(path).data.quantity : 0; }
+    function validMovement(d, id) {
+      return d.keys().hasAll(['operationId','type','pos','name','shelfNo','quantity','beforeQuantity','afterQuantity','staffName','createdAt'])
+        && d.keys().hasOnly(['operationId','type','pos','name','shelfNo','quantity','beforeQuantity','afterQuantity','staffName','createdAt'])
+        && validId(id) && d.operationId == id && validPos(d.pos) && validShelf(d.shelfNo)
+        && validProductName(d.name) && d.staffName is string && d.staffName.size() >= 1 && d.staffName.size() <= 30
+        && d.staffName.matches('.*\\S.*') && d.createdAt == request.time
+        && d.quantity is int && d.quantity >= 1 && d.quantity <= 9999
+        && validBalance(d.beforeQuantity) && validBalance(d.afterQuantity)
+        && ((d.type == 'IN' && d.afterQuantity == d.beforeQuantity + d.quantity)
+          || (d.type == 'OUT' && d.afterQuantity == d.beforeQuantity - d.quantity));
+    }
+    function matchingMovement(d, id) {
+      let p = movementPath(d.lastMovementId);
+      let m = getAfter(p).data;
+      return !exists(p) && validMovement(m, d.lastMovementId)
+        && m.pos == d.pos && m.shelfNo == d.shelfNo && m.name == d.name
+        && m.beforeQuantity == oldBalance(stockPath(d.pos,d.shelfNo))
+        && m.afterQuantity == d.quantity;
+    }
+    function validStock(d, id) {
+      return d.keys().hasAll(['pos','name','shelfNo','quantity','updatedAt','lastMovementId'])
+        && d.keys().hasOnly(['pos','name','shelfNo','quantity','updatedAt','lastMovementId'])
+        && validPos(d.pos) && validShelf(d.shelfNo) && id == d.pos + '_' + d.shelfNo
+        && validProductName(d.name) && validBalance(d.quantity)
+        && d.updatedAt == request.time && validId(d.lastMovementId)
+        && getAfter(productPath(d.pos)).data.name == d.name
+        && matchingMovement(d,id);
+    }
+    function matchingStock(d,id) {
+      let p = stockPath(d.pos,d.shelfNo);
+      let s = getAfter(p).data;
+      return d.beforeQuantity == oldBalance(p)
+        && s.pos == d.pos && s.shelfNo == d.shelfNo && s.name == d.name
+        && s.quantity == d.afterQuantity && s.lastMovementId == id
+        && s.updatedAt == request.time;
+    }
     match /stock/{stockId} {
-      allow read, write: if false;
+      allow get,list: if isSharedAccount();
+      allow create,update: if isSharedAccount() && validStock(request.resource.data,stockId);
+      allow delete: if false;
     }
     match /movements/{movementId} {
-      allow read, write: if false;
+      allow get,list: if isSharedAccount();
+      allow create: if isSharedAccount() && validMovement(request.resource.data,movementId)
+        && matchingStock(request.resource.data,movementId);
+      allow update,delete: if false;
     }
 
     // 未定義コレクションはすべて拒否。

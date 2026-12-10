@@ -1,9 +1,4 @@
-// Firestoreトランザクション。Rules側の検証が完了するまで画面からは呼び出さない。
-import {
-  doc,
-  runTransaction,
-  serverTimestamp
-} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+// Firestore transaction; SDK injected so the identical code runs in the Emulator.
 import {
   calculateStockChange,
   normalizePos,
@@ -11,7 +6,8 @@ import {
   normalizeShelf
 } from "./stock-core.js";
 
-export async function applyStockMovement(db, input) {
+export async function applyStockMovement(db, input, sdk) {
+  const {doc, runTransaction, serverTimestamp} = sdk;
   const type = input?.type;
   if (type !== "IN" && type !== "OUT") throw new Error("入庫または出庫を指定してください。");
   const pos = normalizePos(input.pos);
@@ -52,7 +48,9 @@ export async function applyStockMovement(db, input) {
         (stockSnap.data().pos !== pos || stockSnap.data().shelfNo !== shelfNo)) {
       throw new Error("在庫データの棚番号またはPOSが一致しません。");
     }
-    const change = calculateStockChange(type, currentQuantity, quantity);
+    let change;
+    try { change = calculateStockChange(type, currentQuantity, quantity); } catch (error) { error.code = 'stock/rejected'; throw error; }
+    if (change.afterQuantity > 999999999) { const e=new Error('在庫数量の上限を超えています。'); e.code='stock/rejected'; throw e; }
     const productName = productSnap.exists() ? productSnap.data().name : name;
 
     if (!productSnap.exists()) {
@@ -61,12 +59,13 @@ export async function applyStockMovement(db, input) {
       });
     } else if (productSnap.data().name !== name) {
       // 既存マスタの商品名は入出庫操作で勝手に上書きしない。
-      throw new Error("入力した商品名が商品マスタと異なります。商品名を確認してください。");
+      const e = new Error("入力した商品名が商品マスタと異なります。商品名を確認してください。"); e.code="stock/rejected"; throw e;
     }
 
     transaction.set(stockRef, {
       pos, name: productName, shelfNo,
       quantity: change.afterQuantity,
+      lastMovementId: operationId,
       updatedAt: serverTimestamp()
     });
     transaction.set(movementRef, {

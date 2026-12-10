@@ -14,8 +14,11 @@ import {
   getDocs,
   serverTimestamp,
   setDoc,
-  updateDoc
+  updateDoc, runTransaction, writeBatch
 } from "firebase/firestore";
+
+import * as sdk from "firebase/firestore";
+import { applyStockMovement } from "../stock-service.js";
 
 const PROJECT_ID = "demo-tanashita-stock";
 const SHARED_UID = "0OMf8hMlmPbhApS0yYvwmkoh6WK2";
@@ -112,19 +115,70 @@ describe("Firestore rules: product master", () => {
   });
 });
 
-describe("Firestore rules: stock and movements remain locked", () => {
-  it("denies stock and movement reads and writes even to the shared account", async () => {
-    const db = testEnv.authenticatedContext(SHARED_UID).firestore();
-    await assertFails(getDoc(doc(db, "stock", POS + "_03")));
-    await assertFails(setDoc(doc(db, "stock", POS + "_03"), {
-      pos: POS,
-      shelfNo: "03",
-      quantity: 4
-    }));
-    await assertFails(setDoc(doc(db, "movements", "test-movement"), {
-      type: "IN",
-      pos: POS,
-      quantity: 1
-    }));
+
+const input = (id, extra={}) => ({type:"IN",pos:POS,shelfNo:"03",name:"テスト商品",quantity:4,staffName:"テスト担当",operationId:id,...extra});
+const op = n => "test-operation-" + String(n).padStart(6,"0");
+const stock = db => doc(db,"stock",POS+"_03");
+const apply = (db,id,extra={}) => applyStockMovement(db,input(id,extra),sdk);
+describe("Atomic stock and immutable movements", () => {
+  it("creates product, stock and history atomically; retry is idempotent", async()=>{
+    const db=testEnv.authenticatedContext(SHARED_UID).firestore();
+    const first=await assertSucceeds(apply(db,op(1)));
+    assert.equal(first.afterQuantity,4);
+    const retry=await assertSucceeds(apply(db,op(1)));
+    assert.equal(retry.duplicate,true);
+    assert.equal((await getDoc(stock(db))).data().quantity,4);
+    assert.equal((await getDocs(collection(db,"movements"))).size,1);
+    await assert.rejects(apply(db,op(1),{quantity:5}));
+  });
+  it("supports simultaneous incoming operations, serializes outgoing operations and refuses negative stock", async()=>{
+    const a=testEnv.authenticatedContext(SHARED_UID).firestore();
+    const b=testEnv.authenticatedContext(SHARED_UID).firestore();
+    await Promise.all([apply(a,op(1)),apply(b,op(2))]);
+    assert.equal((await getDoc(stock(a))).data().quantity,8);
+    const results=await Promise.allSettled([apply(a,op(3),{type:"OUT",quantity:5}),apply(b,op(4),{type:"OUT",quantity:5})]);
+    assert.equal(results.filter(r=>r.status==="fulfilled").length,1);
+    assert.equal((await getDoc(stock(a))).data().quantity,3);
+    assert.equal((await getDocs(collection(a,"movements"))).size,3);
+    await assertSucceeds(apply(a,op(5),{type:"OUT",quantity:3}));
+    assert.equal((await getDoc(stock(a))).data().quantity,0);
+  });
+  it("refuses unauthenticated and other account reads or transactions",async()=>{
+    for(const ctx of [testEnv.unauthenticatedContext(),testEnv.authenticatedContext(OTHER_UID)]){
+      const db=ctx.firestore();
+      await assertFails(getDoc(stock(db)));
+      await assertFails(getDocs(collection(db,"movements")));
+      await assertFails(apply(db,op(1)));
+    }
+  });
+  it("rejects stock-only edits, history-only creation, history mutation, deletes and movement replay",async()=>{
+    const db=testEnv.authenticatedContext(SHARED_UID).firestore();
+    await apply(db,op(1));
+    const ref=doc(db,"movements",op(1));
+    const data=(await getDoc(ref)).data();
+    await assertFails(updateDoc(stock(db),{quantity:20,updatedAt:serverTimestamp()}));
+    await assertFails(setDoc(doc(db,"movements",op(2)),{...data,operationId:op(2),createdAt:serverTimestamp()}));
+    await assertFails(updateDoc(ref,{staffName:"別人"}));
+    await assertFails(deleteDoc(ref));
+    await assertFails(deleteDoc(stock(db)));
+    await assertFails(updateDoc(stock(db),{lastMovementId:op(1),updatedAt:serverTimestamp()}));
+  });
+  it("rejects forged before, after, negative, shelf and unexpected fields even in atomic batch",async()=>{
+    const db=testEnv.authenticatedContext(SHARED_UID).firestore();
+    await apply(db,op(1));
+    for(const patch of [
+      {beforeQuantity:0,afterQuantity:5,quantity:5},
+      {beforeQuantity:4,afterQuantity:20,quantity:1},
+      {type:"OUT",quantity:5,afterQuantity:-1},
+      {shelfNo:"80"},{price:100}
+    ]){
+      const m={...input(op(2)),beforeQuantity:4,afterQuantity:5,quantity:1,createdAt:serverTimestamp(),...patch};
+      const b=writeBatch(db);
+      b.set(stock(db),{pos:POS,name:m.name,shelfNo:m.shelfNo,quantity:m.afterQuantity,lastMovementId:op(2),updatedAt:serverTimestamp()});
+      b.set(doc(db,"movements",op(2)),m);
+      await assertFails(b.commit());
+    }
+    assert.equal((await getDoc(stock(db))).data().quantity,4);
+    assert.equal((await getDocs(collection(db,"movements"))).size,1);
   });
 });
