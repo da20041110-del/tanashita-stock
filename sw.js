@@ -1,5 +1,5 @@
-const CACHE="tanashita-stock-shell-v8";
-const FILES=["./","./index.html","./styles.css?v=excel1","./app.js?v=excel1","./auth.js","./manifest.webmanifest","./icon.svg","./products.json","./shelf-map.svg?v=excel1"];
+const CACHE="tanashita-stock-shell-v9";
+const FILES=["./","./index.html","./styles.css?v=pinch1","./app.js?v=pinch1","./auth.js","./manifest.webmanifest","./icon.svg","./products.json","./shelf-map.svg?v=excel1"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith("tanashita-stock-shell-")&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener("fetch",event=>{

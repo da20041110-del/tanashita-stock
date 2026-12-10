@@ -353,6 +353,48 @@ document.getElementById("mapZoomOut").addEventListener("click",()=>setMapWidth(M
 document.getElementById("mapFit").addEventListener("click",()=>{setMapWidth(mapViewport.clientWidth,false);mapViewport.scrollTo(0,0)});
 document.getElementById("mapReadable").addEventListener("click",()=>setMapWidth(1440));
 
+// Two-finger map-only zoom. Preserve the point between the fingers,
+// allow native one-finger scrolling, and suppress accidental shelf taps.
+let mapPinch=null;
+let blockMapClickUntil=0;
+function readMapPinch(touches){
+ const a=touches[0],b=touches[1];
+ return {distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),
+  x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2};
+}
+mapViewport.addEventListener("touchstart",event=>{
+ if(event.touches.length<2)return;
+ if(event.cancelable)event.preventDefault();
+ const p=readMapPinch(event.touches);
+ if(p.distance<1)return;
+ const rect=shelfMap.getBoundingClientRect();
+ mapPinch={distance:p.distance,width:mapWidth,
+  anchorX:(p.x-rect.left)/rect.width,anchorY:(p.y-rect.top)/rect.height};
+ blockMapClickUntil=performance.now()+500;
+},{passive:false});
+mapViewport.addEventListener("touchmove",event=>{
+ if(!mapPinch||event.touches.length<2)return;
+ if(event.cancelable)event.preventDefault();
+ const p=readMapPinch(event.touches);
+ const viewport=mapViewport.getBoundingClientRect();
+ const x=p.x-viewport.left-mapViewport.clientLeft;
+ const y=p.y-viewport.top-mapViewport.clientTop;
+ setMapWidth(Math.max(mapViewport.clientWidth,mapPinch.width*p.distance/mapPinch.distance),false);
+ mapViewport.scrollLeft=mapPinch.anchorX*shelfMap.clientWidth-x;
+ mapViewport.scrollTop=mapPinch.anchorY*shelfMap.clientHeight-y;
+ blockMapClickUntil=performance.now()+500;
+},{passive:false});
+function finishMapPinch(event){
+ if(!mapPinch)return;
+ if(event.touches.length<2){mapPinch=null;blockMapClickUntil=performance.now()+350;}
+}
+mapViewport.addEventListener("touchend",finishMapPinch,{passive:true});
+mapViewport.addEventListener("touchcancel",()=>{if(mapPinch){mapPinch=null;blockMapClickUntil=performance.now()+350;}},{passive:true});
+mapViewport.addEventListener("click",event=>{
+ if(performance.now()<blockMapClickUntil&&event.detail!==0){event.preventDefault();event.stopImmediatePropagation();}
+},true);
+
+
 const screenHistory=[];
 function showScreen(id,{remember=true}={}){
  const current=document.querySelector(".screen.active")?.id;
