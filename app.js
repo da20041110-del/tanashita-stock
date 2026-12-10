@@ -6,15 +6,324 @@ const shelfList=document.getElementById("shelfList");
 shelfNumbers.forEach(n=>{const item=document.createElement("div");item.className="shelf-item";item.textContent="No."+n+" · --";shelfList.append(item)});
 
 const shelfMap=document.getElementById("shelfMap");
+// Original PDF label centers, normalized to the cropped 710×494 map image.
 const mapPositions={
-"01":[83.8,12.4],"02":[81.0,12.4],"03":[78.2,12.4],"04":[75.4,12.4],"05":[72.6,12.4],"06":[69.8,12.4],"07":[66.9,12.4],"08":[64.1,12.4],"09":[61.3,12.4],"10":[58.5,12.4],"11":[55.7,12.4],"12":[52.9,12.4],"13":[50.1,12.4],"14":[47.3,12.4],"15":[34.8,14.8],"16":[31.9,14.8],"17":[29.1,14.8],
-"18":[20.9,45.0],"19":[20.9,50.2],"20":[20.9,55.5],"21":[20.9,60.8],"22":[20.9,66.1],"23":[20.9,71.4],"24":[20.9,76.7],"25":[20.9,82.0],
-"26":[39.5,91.3],"27":[42.4,91.3],"28":[45.2,91.3],"29":[48.1,91.3],"30":[51.0,91.3],"31":[53.8,91.3],"32":[56.7,91.3],"33":[59.6,91.3],"34":[68.5,91.3],"35":[71.4,91.3],"36":[74.3,91.3],"37":[77.1,91.3],"38":[80.0,91.3],"39":[82.9,91.3],
-"40":[84.9,78.5],"41":[84.9,74.0],"42":[84.9,69.4],"43":[84.9,64.8],"44":[84.9,60.3],"45":[84.9,55.7],"46":[84.9,51.1],"47":[84.9,46.6],
-"48":[74.6,61.0],"49":[71.5,61.0],"50":[71.5,64.0],"51":[74.6,64.0],"52":[74.6,76.0],"53":[71.5,76.0],"54":[71.5,79.0],"55":[74.6,79.0],
-"56":[61.2,76.0],"57":[61.2,72.0],"58":[57.0,76.0],"59":[57.0,72.0],"60":[63.8,61.0],"61":[63.8,57.0],"62":[57.0,61.0],"63":[57.0,57.0],
-"64":[86.8,39.0],"65":[86.8,32.5],"66":[81.0,32.5],"67":[81.0,39.0],"68":[86.8,25.0],"69":[86.8,21.0],"70":[81.0,21.0],"71":[81.0,25.0],
-"72":[74.7,22.7],"73":[71.5,22.7],"74":[74.7,26.3],"75":[71.5,26.3],"76":[74.7,37.5],"77":[71.5,37.5],"78":[71.5,41.2],"79":[74.7,41.2]
+  "10": [
+    55.655,
+    4.951
+  ],
+  "11": [
+    51.819,
+    4.951
+  ],
+  "12": [
+    48.033,
+    4.951
+  ],
+  "13": [
+    44.196,
+    4.951
+  ],
+  "14": [
+    40.509,
+    4.951
+  ],
+  "15": [
+    34.672,
+    7.451
+  ],
+  "16": [
+    30.994,
+    7.451
+  ],
+  "17": [
+    27.208,
+    7.451
+  ],
+  "18": [
+    18.917,
+    44.034
+  ],
+  "19": [
+    18.917,
+    48.896
+  ],
+  "20": [
+    18.917,
+    53.745
+  ],
+  "21": [
+    18.917,
+    58.977
+  ],
+  "22": [
+    18.917,
+    66.483
+  ],
+  "23": [
+    18.917,
+    71.419
+  ],
+  "24": [
+    18.917,
+    76.35
+  ],
+  "25": [
+    18.917,
+    81.36
+  ],
+  "26": [
+    40.462,
+    95.041
+  ],
+  "27": [
+    44.197,
+    95.041
+  ],
+  "28": [
+    47.927,
+    95.041
+  ],
+  "29": [
+    51.769,
+    95.041
+  ],
+  "30": [
+    55.559,
+    95.041
+  ],
+  "31": [
+    59.345,
+    95.041
+  ],
+  "32": [
+    63.181,
+    95.041
+  ],
+  "33": [
+    66.917,
+    95.041
+  ],
+  "34": [
+    74.641,
+    95.041
+  ],
+  "35": [
+    78.325,
+    95.041
+  ],
+  "36": [
+    82.114,
+    95.041
+  ],
+  "37": [
+    85.9,
+    95.041
+  ],
+  "38": [
+    89.635,
+    95.041
+  ],
+  "39": [
+    93.363,
+    95.041
+  ],
+  "40": [
+    97.494,
+    81.694
+  ],
+  "41": [
+    97.538,
+    77.103
+  ],
+  "42": [
+    91.072,
+    77.168
+  ],
+  "43": [
+    91.072,
+    81.676
+  ],
+  "44": [
+    97.545,
+    66.979
+  ],
+  "45": [
+    97.494,
+    62.004
+  ],
+  "46": [
+    91.19,
+    62.077
+  ],
+  "47": [
+    91.12,
+    66.862
+  ],
+  "48": [
+    82.179,
+    61.573
+  ],
+  "49": [
+    78.369,
+    61.645
+  ],
+  "50": [
+    78.369,
+    64.967
+  ],
+  "51": [
+    82.155,
+    64.957
+  ],
+  "52": [
+    81.962,
+    78.668
+  ],
+  "53": [
+    78.217,
+    78.668
+  ],
+  "54": [
+    78.253,
+    82.079
+  ],
+  "55": [
+    81.983,
+    82.006
+  ],
+  "56": [
+    68.343,
+    81.996
+  ],
+  "57": [
+    68.415,
+    77.362
+  ],
+  "58": [
+    61.803,
+    77.279
+  ],
+  "59": [
+    61.803,
+    82.058
+  ],
+  "60": [
+    68.36,
+    66.931
+  ],
+  "61": [
+    68.329,
+    62.437
+  ],
+  "62": [
+    61.796,
+    62.382
+  ],
+  "63": [
+    61.789,
+    66.941
+  ],
+  "64": [
+    97.981,
+    35.856
+  ],
+  "65": [
+    97.948,
+    31.479
+  ],
+  "66": [
+    91.579,
+    31.581
+  ],
+  "67": [
+    91.559,
+    35.929
+  ],
+  "68": [
+    97.931,
+    21.156
+  ],
+  "69": [
+    97.974,
+    16.929
+  ],
+  "70": [
+    91.579,
+    16.9
+  ],
+  "71": [
+    91.521,
+    21.117
+  ],
+  "72": [
+    82.162,
+    16.957
+  ],
+  "73": [
+    78.438,
+    16.983
+  ],
+  "74": [
+    82.198,
+    20.315
+  ],
+  "75": [
+    78.461,
+    20.253
+  ],
+  "76": [
+    82.043,
+    34.127
+  ],
+  "77": [
+    78.348,
+    34.119
+  ],
+  "78": [
+    78.325,
+    37.257
+  ],
+  "79": [
+    82.003,
+    37.257
+  ],
+  "01": [
+    93.461,
+    4.951
+  ],
+  "02": [
+    89.777,
+    4.951
+  ],
+  "03": [
+    86.037,
+    4.951
+  ],
+  "04": [
+    82.103,
+    4.951
+  ],
+  "05": [
+    78.415,
+    4.951
+  ],
+  "06": [
+    74.578,
+    4.951
+  ],
+  "07": [
+    67.054,
+    4.951
+  ],
+  "08": [
+    63.268,
+    4.951
+  ],
+  "09": [
+    59.185,
+    4.951
+  ]
 };
 Object.entries(mapPositions).forEach(([number,[x,y]])=>{
  const button=document.createElement("button");button.type="button";button.className="map-shelf";button.textContent=number;button.style.left=x+"%";button.style.top=y+"%";button.setAttribute("aria-label","棚下 No."+number);
@@ -22,13 +331,37 @@ Object.entries(mapPositions).forEach(([number,[x,y]])=>{
  shelfMap.append(button);
 });
 
+const mapViewport=document.getElementById("mapViewport");
+let mapWidth=1440;
+let mapViewSaved=null;
+function setMapWidth(width,keepCenter=true){
+ const oldWidth=shelfMap.clientWidth||mapWidth;
+ const oldHeight=shelfMap.clientHeight||oldWidth*494/710;
+ const centerX=(mapViewport.scrollLeft+mapViewport.clientWidth/2)/oldWidth;
+ const centerY=(mapViewport.scrollTop+mapViewport.clientHeight/2)/oldHeight;
+ mapWidth=Math.max(300,Math.min(2400,Math.round(width)));
+ shelfMap.style.width=mapWidth+"px";
+ shelfMap.style.setProperty("--map-font",Math.max(6,Math.round(mapWidth/100))+"px");
+ document.getElementById("mapZoomLevel").textContent=Math.round(mapWidth/1440*100)+"%";
+ if(keepCenter){
+  mapViewport.scrollLeft=Math.max(0,centerX*mapWidth-mapViewport.clientWidth/2);
+  mapViewport.scrollTop=Math.max(0,centerY*mapWidth*494/710-mapViewport.clientHeight/2);
+ }
+}
+document.getElementById("mapZoomIn").addEventListener("click",()=>setMapWidth(Math.max(900,mapWidth*1.35)));
+document.getElementById("mapZoomOut").addEventListener("click",()=>setMapWidth(Math.max(mapViewport.clientWidth,mapWidth/1.35)));
+document.getElementById("mapFit").addEventListener("click",()=>{setMapWidth(mapViewport.clientWidth,false);mapViewport.scrollTo(0,0)});
+document.getElementById("mapReadable").addEventListener("click",()=>setMapWidth(1440));
+
 const screenHistory=[];
 function showScreen(id,{remember=true}={}){
  const current=document.querySelector(".screen.active")?.id;
+ if(current==="map"&&id!=="map")mapViewSaved={left:mapViewport.scrollLeft,top:mapViewport.scrollTop};
  if(remember&&current&&current!==id)screenHistory.push(current);
  if(id!=="product")stopBarcodeScanner("product");
  if(id!=="entry")stopBarcodeScanner("entry");
  document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active",s.id===id));
+ if(id==="map"&&mapViewSaved){mapViewport.scrollLeft=mapViewSaved.left;mapViewport.scrollTop=mapViewSaved.top;}
  if(id==="shelf"){const n=document.getElementById("shelfQuery").value;document.querySelector("#shelf h2").textContent=n?"棚下 No."+n+" の在庫":"棚番号から探す"}
  window.scrollTo({top:0,behavior:"smooth"});
 }
