@@ -36,6 +36,7 @@ jobs:
           node --check stock-service-check.mjs
           node --check stock-core.js
           node --check stock-service.js
+          node --check stock-ui.js
           rm auth-check.mjs stock-service-check.mjs
 
       - name: Validate PWA manifest

@@ -116,3 +116,5 @@
 /* Keep native single-finger panning; handle two-finger zoom within the map only. */
 #mapViewport,#mapViewport .map-shelf{touch-action:pan-x pan-y}
 #mapViewport{user-select:none;-webkit-user-select:none}
+
+.stock-results{display:grid;gap:8px;margin-top:16px}.stock-row{background:#fff;border:1px solid #dce3eb;border-radius:10px;padding:12px;display:grid;gap:5px}.stock-row b{font-size:15px}.stock-row small{color:#53647b}.stock-total{font-size:19px;font-weight:750;color:#172b4d}.stock-row button{justify-self:start}.shelf-item[type=button]{cursor:pointer;text-align:left}#pendingStockPanel p{overflow-wrap:anywhere}#pendingStockPanel[hidden]{display:none!important}
