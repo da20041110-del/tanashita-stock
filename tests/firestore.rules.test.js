@@ -200,3 +200,46 @@ describe("Administrator access bootstrap",()=>{
  });
  it("admin stock writes not yet enabled",async()=>{await assertFails(apply(testEnv.authenticatedContext(adminUid).firestore(),op(20)))});
 });
+
+describe("Backup role: only the three inventory collections, no writes",()=>{
+ const uid="test-backup-uid",admin="test-admin-uid",role=db=>doc(db,"settings","backupAccess");
+ beforeEach(async()=>{
+  await testEnv.withSecurityRulesDisabled(async ctx=>{
+   const db=ctx.firestore();
+   await setDoc(role(db),{uid});
+   await setDoc(doc(db,"settings","adminAccess"),{uid:admin,email:"admin@example.invalid"});
+   await setDoc(doc(db,"privateOther","sample"),{value:1});
+  });
+  await apply(testEnv.authenticatedContext(SHARED_UID).firestore(),op(1));
+ });
+ it("reads stock, products and movements only",async()=>{
+  const db=testEnv.authenticatedContext(uid).firestore();
+  for(const [c,id] of [["products",POS],["stock",POS+"_03"],["movements",op(1)]]){
+   assert.equal((await assertSucceeds(getDoc(doc(db,c,id)))).exists(),true);
+   assert.equal((await assertSucceeds(getDocs(collection(db,c)))).size,1);
+  }
+  for(const [c,id] of [["settings","adminAccess"],["settings","backupAccess"],["privateOther","sample"]])await assertFails(getDoc(doc(db,c,id)));
+  await assertFails(getDocs(collection(db,"settings")));
+ });
+ it("cannot create, change or delete inventory or grant access",async()=>{
+  const db=testEnv.authenticatedContext(uid).firestore();
+  await assertFails(createProduct(db,"4901234567891"));
+  await assertFails(updateDoc(doc(db,"products",POS),{name:"changed",updatedAt:serverTimestamp()}));
+  await assertFails(apply(db,op(2)));
+  for(const [c,id] of [["products",POS],["stock",POS+"_03"],["movements",op(1)]]){
+   await assertFails(updateDoc(doc(db,c,id),{name:"changed"}));
+   await assertFails(deleteDoc(doc(db,c,id)));
+   await assertFails(setDoc(doc(db,c,"new"),{name:"new"}));
+  }
+  await assertFails(setDoc(role(db),{uid:OTHER_UID}));await assertFails(deleteDoc(role(db)));
+ });
+ it("denies unrelated users and revokes access when role changes or disappears",async()=>{
+  for(const ctx of [testEnv.unauthenticatedContext(),testEnv.authenticatedContext(OTHER_UID),testEnv.authenticatedContext(admin)])await assertFails(getDocs(collection(ctx.firestore(),"stock")));
+  const db=testEnv.authenticatedContext(uid).firestore();
+  await testEnv.withSecurityRulesDisabled(async ctx=>setDoc(role(ctx.firestore()),{uid:"replacement"}));
+  await assertFails(getDocs(collection(db,"stock")));
+  await testEnv.withSecurityRulesDisabled(async ctx=>deleteDoc(role(ctx.firestore())));
+  await assertFails(getDocs(collection(db,"stock")));
+  await assertSucceeds(getDocs(collection(testEnv.authenticatedContext(SHARED_UID).firestore(),"stock")));
+ });
+});

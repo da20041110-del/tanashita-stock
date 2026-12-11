@@ -12,6 +12,15 @@ service cloud.firestore {
       allow get: if isSharedAccount() || (request.auth != null && request.auth.uid == resource.data.uid);
       allow list, create, update, delete: if false;
     }
+    // Backup account: console-managed role, read-only for inventory data.
+    function isBackupAccount() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/settings/backupAccess)
+        && request.auth.uid == get(/databases/$(database)/documents/settings/backupAccess).data.uid;
+    }
+    match /settings/backupAccess {
+      allow read, write: if false;
+    }
     function validPos(pos) {
       return pos is string && pos.matches('^[0-9]{13}$');
     }
@@ -24,7 +33,7 @@ service cloud.firestore {
     // 商品マスタ: POSをドキュメントIDとして固定し、価格・スタッフ情報などの
     // 想定外フィールドを保存できないようにする。
     match /products/{pos} {
-      allow get, list: if isSharedAccount();
+      allow get, list: if isSharedAccount() || isBackupAccount();
 
       allow create: if isSharedAccount()
         && validPos(pos)
@@ -97,12 +106,12 @@ service cloud.firestore {
         && s.updatedAt == request.time;
     }
     match /stock/{stockId} {
-      allow get,list: if isSharedAccount();
+      allow get, list: if isSharedAccount() || isBackupAccount();
       allow create,update: if isSharedAccount() && validStock(request.resource.data,stockId);
       allow delete: if false;
     }
     match /movements/{movementId} {
-      allow get,list: if isSharedAccount();
+      allow get, list: if isSharedAccount() || isBackupAccount();
       allow create: if isSharedAccount() && validMovement(request.resource.data,movementId)
         && matchingStock(request.resource.data,movementId);
       allow update,delete: if false;
