@@ -33,6 +33,8 @@ jobs:
           node --check sw.js
           node --check update-core.js
           node --check update-client.js
+          node --check admin-core.js
+          node --check admin-menu.js
           cp auth.js auth-check.mjs
           cp stock-service.js stock-service-check.mjs
           node --check auth-check.mjs
@@ -46,7 +48,7 @@ jobs:
         run: node -e "JSON.parse(require('node:fs').readFileSync('manifest.webmanifest', 'utf8'))"
 
       - name: Test stock validation and calculations
-        run: node --test tests/stock-core.test.js tests/product-catalog.test.js tests/update-core.test.js
+        run: node --test tests/stock-core.test.js tests/product-catalog.test.js tests/update-core.test.js tests/admin-core.test.js
 
       - name: Install isolated test dependencies
         run: npm install --no-audit --no-fund
