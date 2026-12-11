@@ -88,3 +88,29 @@ export async function applyStockMovement(db, input, sdk) {
     }
   }
 }
+
+export async function applyStockCorrection(db,input,sdk){
+ const {doc,runTransaction,serverTimestamp}=sdk;
+ const pos=normalizePos(input.pos),shelfNo=normalizeShelf(input.shelfNo);
+ const target=input.targetQuantity, expected=input.expectedQuantity;
+ const lastId=String(input.expectedLastMovementId||""),operationId=String(input.operationId||"");
+ const staffName=String(input.staffName||"").trim();
+ if(!Number.isSafeInteger(target)||target<0||target>999999999||!Number.isSafeInteger(expected)||expected<0||target===expected||Math.abs(target-expected)>9999)throw Error("訂正数は0以上の整数で、差分は1〜9999個にしてください。");
+ if(!/^[A-Za-z0-9_-]{16,80}$/.test(operationId)||!staffName||staffName.length>30||!/^[A-Za-z0-9_-]{16,80}$/.test(lastId))throw Error("訂正情報が不正です。再確認してください。");
+ const s=doc(db,"stock",pos+"_"+shelfNo),p=doc(db,"products",pos),m=doc(db,"movements",operationId);
+ return runTransaction(db,async tx=>{
+  const previous=await tx.get(m);
+  if(previous.exists()){
+   const d=previous.data();
+   if(d.type==="CORRECTION"&&d.pos===pos&&d.shelfNo===shelfNo&&d.beforeQuantity===expected&&d.afterQuantity===target&&d.staffName===staffName)return {...d,duplicate:true};
+   throw Error("操作IDの重複を検出しました。");
+  }
+  const [ss,ps]=await Promise.all([tx.get(s),tx.get(p)]);
+  const old=ss.data(),product=ps.data();
+  if(!ss.exists()||!ps.exists()||old.pos!==pos||old.shelfNo!==shelfNo||old.quantity!==expected||old.lastMovementId!==lastId)throw Error("在庫が変更されました。現在庫を再確認してください。");
+  const change={operationId,type:"CORRECTION",pos,shelfNo,name:product.name,quantity:Math.abs(target-expected),beforeQuantity:expected,afterQuantity:target,staffName};
+  tx.set(s,{pos,shelfNo,name:product.name,quantity:target,lastMovementId:operationId,updatedAt:serverTimestamp()});
+  tx.set(m,{...change,createdAt:serverTimestamp()});
+  return change;
+ });
+}

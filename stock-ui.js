@@ -63,7 +63,7 @@ export function installStockUi(db){
   live(query(collection(db,"movements"),orderBy("createdAt","desc"),limit(50)),$("movementHistory"),items=>{
    const t=$("movementHistory");t.replaceChildren();
    if(!items.length)t.append(para("履歴はまだありません。"));
-   for(const x of items){const date=x.createdAt?.toDate?.();const time=date?date.toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時確認中";t.append(row((x.type==="IN"?"入庫":"出庫")+"　No."+x.shelfNo+"　"+x.name+" × "+x.quantity,time+" / "+x.staffName+" / "+x.beforeQuantity+" → "+x.afterQuantity+"個 / POS "+x.pos))}
+   for(const x of items){const date=x.createdAt?.toDate?.();const time=date?date.toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時確認中";t.append(row((x.type==="CORRECTION"?"在庫訂正":x.type==="IN"?"入庫":"出庫")+"　No."+x.shelfNo+"　"+x.name+" × "+x.quantity,time+" / "+x.staffName+" / "+x.beforeQuantity+" → "+x.afterQuantity+"個 / POS "+x.pos))}
   });
  }
  window.onStockScreen=id=>{

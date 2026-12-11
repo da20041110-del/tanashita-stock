@@ -18,7 +18,7 @@ import {
 } from "firebase/firestore";
 
 import * as sdk from "firebase/firestore";
-import { applyStockMovement } from "../stock-service.js";
+import { applyStockMovement, applyStockCorrection } from "../stock-service.js";
 
 const PROJECT_ID = "demo-tanashita-stock";
 const SHARED_UID = "0OMf8hMlmPbhApS0yYvwmkoh6WK2";
@@ -198,7 +198,7 @@ describe("Administrator access bootstrap",()=>{
    await assertFails(setDoc(path(db),{...data,uid}));await assertFails(deleteDoc(path(db)));await assertFails(getDocs(collection(db,"settings")));
   }
  });
- it("admin stock writes not yet enabled",async()=>{await assertFails(apply(testEnv.authenticatedContext(adminUid).firestore(),op(20)))});
+ it("admin regular stock movements are denied",async()=>{await assertFails(apply(testEnv.authenticatedContext(adminUid).firestore(),op(20)))});
 });
 
 describe("Backup role: only the three inventory collections, no writes",()=>{
@@ -234,12 +234,46 @@ describe("Backup role: only the three inventory collections, no writes",()=>{
   await assertFails(setDoc(role(db),{uid:OTHER_UID}));await assertFails(deleteDoc(role(db)));
  });
  it("denies unrelated users and revokes access when role changes or disappears",async()=>{
-  for(const ctx of [testEnv.unauthenticatedContext(),testEnv.authenticatedContext(OTHER_UID),testEnv.authenticatedContext(admin)])await assertFails(getDocs(collection(ctx.firestore(),"stock")));
+  for(const ctx of [testEnv.unauthenticatedContext(),testEnv.authenticatedContext(OTHER_UID)])await assertFails(getDocs(collection(ctx.firestore(),"stock")));
   const db=testEnv.authenticatedContext(uid).firestore();
   await testEnv.withSecurityRulesDisabled(async ctx=>setDoc(role(ctx.firestore()),{uid:"replacement"}));
   await assertFails(getDocs(collection(db,"stock")));
   await testEnv.withSecurityRulesDisabled(async ctx=>deleteDoc(role(ctx.firestore())));
   await assertFails(getDocs(collection(db,"stock")));
   await assertSucceeds(getDocs(collection(testEnv.authenticatedContext(SHARED_UID).firestore(),"stock")));
+ });
+});
+
+describe("Administrator inventory correction",()=>{
+ const uid="test-admin-uid";
+ const correction=(db,n,extra={})=>applyStockCorrection(db,{pos:POS,shelfNo:"03",expectedQuantity:4,expectedLastMovementId:op(1),targetQuantity:2,staffName:"管理担当",operationId:op(n),...extra},sdk);
+ beforeEach(async()=>{
+  await testEnv.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),"settings","adminAccess"),{uid,email:"admin@example.invalid"}));
+  await apply(testEnv.authenticatedContext(SHARED_UID).firestore(),op(1));
+ });
+ it("sets exact quantity, records correction and permits zero; retry is idempotent",async()=>{
+  const db=testEnv.authenticatedContext(uid).firestore();
+  const result=await assertSucceeds(correction(db,2,{targetQuantity:0}));
+  assert.equal(result.afterQuantity,0);assert.equal(result.type,"CORRECTION");
+  assert.equal((await getDoc(stock(db))).data().quantity,0);
+  assert.equal((await getDoc(doc(db,"movements",op(2)))).data().beforeQuantity,4);
+  assert.equal((await correction(db,2,{targetQuantity:0})).duplicate,true);
+  await assertSucceeds(correction(db,3,{expectedQuantity:0,expectedLastMovementId:op(2),targetQuantity:7}));
+  assert.equal((await getDoc(stock(db))).data().quantity,7);
+ });
+ it("rejects stale confirmation after another movement",async()=>{
+  const db=testEnv.authenticatedContext(uid).firestore();
+  await apply(testEnv.authenticatedContext(SHARED_UID).firestore(),op(2));
+  await assert.rejects(correction(db,3));
+  assert.equal((await getDoc(stock(db))).data().quantity,8);
+ });
+ it("rejects unauthorized corrections, direct writes, missing stock and invalid numbers",async()=>{
+  for(const other of [SHARED_UID,OTHER_UID])await assert.rejects(correction(testEnv.authenticatedContext(other).firestore(),2));
+  const db=testEnv.authenticatedContext(uid).firestore();
+  await assert.rejects(correction(db,2,{targetQuantity:-1}));
+  await assert.rejects(correction(db,2,{targetQuantity:4}));
+  await assert.rejects(correction(db,2,{shelfNo:"04"}));
+  await assertFails(updateDoc(stock(db),{quantity:2,updatedAt:serverTimestamp()}));
+  assert.equal((await getDoc(stock(db))).data().quantity,4);
  });
 });
