@@ -429,6 +429,7 @@ function showScreen(id,{remember=true}={}){
  if(id==="shelf"){const n=document.getElementById("shelfQuery").value;document.querySelector("#shelf h2").textContent=n?"棚下 No."+n+" の在庫":"棚番号から探す"}
  window.scrollTo({top:0,behavior:"smooth"});
  window.onStockScreen?.(id);
+ if(id==="home")window.dispatchEvent(new Event("stock-home"));
 }
 window.openStockShelf=()=>showScreen("shelf");
 function goBack(){
@@ -731,7 +732,7 @@ window.stockCatalogLookup=pos=>catalogReady?productCatalog[pos]?.name||null:null
 loadProductCatalog();
 
 
-if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
+
 const shareButton=document.getElementById("shareButton"),shareDialog=document.getElementById("shareDialog"),closeShareButton=document.getElementById("closeShareButton"),copyLinkButton=document.getElementById("copyLinkButton"),nativeShareButton=document.getElementById("nativeShareButton"),showQrButton=document.getElementById("showQrButton"),shareUrlText=document.getElementById("shareUrlText"),shareQrPanel=document.getElementById("shareQrPanel"),shareQrCode=document.getElementById("shareQrCode"),shareMessage=document.getElementById("shareMessage");
 function getShareUrl(){const url=new URL(window.location.href);url.searchParams.delete("mode");url.searchParams.delete("shelf");url.hash="";return url.toString()}
 function openShareDialog(){shareUrlText.textContent=getShareUrl();shareMessage.textContent="";shareQrPanel.hidden=true;shareQrCode.replaceChildren();shareDialog.hidden=false;closeShareButton.focus()}

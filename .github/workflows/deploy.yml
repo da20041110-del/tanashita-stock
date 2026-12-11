@@ -48,6 +48,21 @@ jobs:
                   check.verify()
           PY
 
+      - name: Stamp immutable release identifier
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          sha = os.environ["GITHUB_SHA"]
+          p = Path("index.html")
+          s = p.read_text()
+          assert 'content="development"' in s and 'Build development' in s
+          p.write_text(s.replace('name="app-release" content="development"', f'name="app-release" content="{sha}"').replace('Build development', 'Build '+sha[:8]))
+          sw = Path("sw.js")
+          sw.write_text(sw.read_text().replace('shell-auto-development', 'shell-'+sha))
+          Path("release.json").write_text(json.dumps({"id":sha}))
+          PY
+
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
