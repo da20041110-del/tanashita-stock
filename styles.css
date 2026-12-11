@@ -132,3 +132,16 @@
 .barcode-actions{scroll-margin-bottom:16px}
 
 .admin-menu-link{display:block;margin:20px auto 0;padding:12px 16px;border:0;background:none;color:#53647b;font-size:14px;font-weight:700;cursor:pointer}.admin-menu-link:disabled{opacity:.5}.admin-dialog{width:min(94vw,480px);max-height:85dvh;overflow:auto;border:1px solid #d6dde6;border-radius:16px;padding:20px;color:#172b4d;background:white}.admin-dialog::backdrop{background:#101b2dcc}.admin-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}.admin-heading h2{margin:0}.admin-heading .secondary-button{width:auto;margin:0}.admin-tools{display:grid;gap:10px}.admin-tools button{padding:15px;border:1px solid #d4deea;border-radius:10px;background:#eef3f8;color:#172b4d;font-size:15px;font-weight:700;text-align:left}.admin-tools button:disabled{opacity:.55}.admin-dialog [hidden]{display:none!important}
+
+/* 管理者の在庫訂正：スマートフォン操作用 */
+#correctionPanel select,#correctionPanel input{box-sizing:border-box;width:100%;min-height:52px;padding:12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#172b4d;font-size:16px}
+#correctionPanel button{min-height:48px;font-size:16px;touch-action:manipulation}
+#correctionPanel #correctRead,#correctionPanel #correctSave{width:100%;min-height:54px;border-radius:11px;font-size:17px;font-weight:750}
+#correctionPanel #correctRead{background:#172b4d;color:#fff;border:0}
+#correctionPanel button:disabled{opacity:.48;cursor:default}
+#correctionPanel #correctCurrent:not(:empty){padding:12px;background:#eef3f8;border-radius:10px;font-size:17px;font-weight:700}
+#correctionPanel #correctBarcodeActions{grid-template-columns:1fr 1fr}
+#correctionPanel #stopCorrectBarcode{grid-column:1/-1;margin:0}
+#correctionPanel .barcode-camera{min-height:0;height:clamp(120px,28dvh,230px)}
+#correctionPanel .barcode-camera video{width:100%;height:100%;object-fit:cover}
+#correctionPanel #correctStatus{overflow-wrap:anywhere}
