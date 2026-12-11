@@ -571,6 +571,8 @@ function stopBarcodeScanner(kind){
 function revealBarcodeControls(s,generation,behavior="smooth"){
  requestAnimationFrame(()=>{
   if(s.generation!==generation||s.camera.hidden||s.actions.hidden||!s.camera.getClientRects().length)return;
+  const dialog=s.camera.closest("dialog[open]");
+  if(dialog){s.actions.scrollIntoView({block:"nearest",behavior:"auto"});return}
   const viewport=window.visualViewport;
   const top=viewport?.offsetTop||0;
   const bottom=top+(viewport?.height||window.innerHeight)-16;
@@ -647,6 +649,12 @@ function createBarcodeScanner(kind,ids,onResult){
  document.getElementById(ids.clear).addEventListener("click",()=>{s.message.textContent="クリアしました。バーコードを枠内に合わせて再撮影してください。";s.camera.classList.remove("focused")});
  s.camera.addEventListener("click",event=>focusBarcodeCamera(kind,event));
 }
+window.installCorrectionBarcodeScanner=(ids,onResult)=>{
+ createBarcodeScanner("correction",ids,onResult);
+ return ()=>stopBarcodeScanner("correction");
+};
+window.addEventListener("pagehide",()=>stopBarcodeScanner("correction"));
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopBarcodeScanner("correction")});
 createBarcodeScanner("entry",{start:"startEntryBarcodeButton",video:"entryBarcodeVideo",camera:"entryBarcodeCamera",actions:"entryBarcodeActions",message:"entryBarcodeMessage",capture:"captureEntryBarcodeButton",clear:"clearEntryBarcodeButton"},code=>{
  document.getElementById("entryPos").value=code;
  const product=productCatalog[code];
