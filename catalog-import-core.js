@@ -47,3 +47,16 @@ export function previewCatalog(rows,{header=true,posColumn=0,nameColumn=1,existi
  const unique=Object.keys(incoming).length;
  return {unique,added,updated,unchanged,retained,duplicates,invalid,errors,changes,canProceed:unique>0&&invalid===0};
 }
+
+/** Excel clipboard is TSV. Recognize only known column headers; never silently discard a product row. */
+export function parseExcelPaste(text){
+ if(typeof text!=="string"||!text.trim())throw Error("ExcelのPOS・商品名の2列を貼り付けてください。");
+ if(new TextEncoder().encode(text).byteLength>16*1024*1024)throw Error("貼り付けデータが16MBを超えています。");
+ const rows=parseDelimited(text,"\t");
+ if(!rows.length)throw Error("商品データがありません。");
+ if(rows.some(r=>r.length!==2))throw Error("ExcelのPOS・商品名の2列だけを選択してください。");
+ const [firstPos,firstName]=rows[0].map(v=>v.trim().normalize("NFKC").toUpperCase());
+ const header=["POS","POSコード","POS番号","JAN","JANコード","品番","商品コード"].includes(firstPos)
+   && ["商品名","商品名称","品名"].includes(firstName);
+ return {rows,header};
+}

@@ -1,7 +1,7 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {initializeAuth,inMemoryPersistence,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {getFirestore,doc,getDocFromServer} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import {installCatalogPreview} from "./catalog-preview.js?v=preview1";
+import {installCatalogPreview} from "./catalog-preview.js?v=paste1";
 import {createAdminGate} from "./admin-core.js?v=admin1";
 export function installAdminMenu({config,staffAuth,staffUid,staffDb}){
  const $=id=>document.getElementById(id),dialog=$("adminDialog"),form=$("adminUnlockForm"),password=$("adminPassword"),message=$("adminMessage"),open=$("adminMenuButton"),submit=$("adminUnlockButton"),panel=$("adminFunctions");
