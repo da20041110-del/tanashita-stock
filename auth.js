@@ -1,4 +1,4 @@
-import { installAdminMenu } from "./admin-menu.js?v=admin1";
+import { installAdminMenu } from "./admin-menu.js?v=preview1";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { installStockUi } from "./stock-ui.js?v=entrycancel1";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
