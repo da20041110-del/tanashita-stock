@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="app-release" content="development">
 <meta name="theme-color" content="#172b4d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -63,10 +64,11 @@
 <section id="all" class="screen"><button class="back" data-screen="home">‹ ホーム</button><h2>全棚下・在庫一覧</h2><div class="list-tools"><span>全79棚</span></div><div id="shelfList" class="shelf-list"></div><div id="allStockStatus" role="status" class="muted"></div></section>
 <section id="history" class="screen"><button class="back" data-screen="home">‹ 戻る</button><h2>入出庫履歴</h2><p class="muted">最新50件</p><div id="movementHistory" class="stock-results" aria-live="polite"></div></section>
 </main>
-<footer>棚下在庫管理 <span>伊達店</span></footer>
+<footer>棚下在庫管理 <span>伊達店</span> <span id="appVersion">Build development</span><div id="updateStatus" role="status" aria-live="polite"></div></footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js" defer></script>
 <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js" defer></script>
-<script src="./app.js?v=scan-scroll1" defer></script>
+<script type="module" src="./update-client.js?v=auto1"></script>
+<script src="./app.js?v=auto1" defer></script>
 <script type="module" src="./auth.js?v=entrycancel1"></script>
 </body></html>
