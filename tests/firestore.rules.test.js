@@ -182,3 +182,21 @@ describe("Atomic stock and immutable movements", () => {
     assert.equal((await getDocs(collection(db,"movements"))).size,1);
   });
 });
+
+
+describe("Administrator access bootstrap",()=>{
+ const adminUid="test-admin-uid",path=db=>doc(db,"settings","adminAccess");
+ const data={uid:adminUid,email:"admin@example.invalid"};
+ beforeEach(async()=>{await testEnv.withSecurityRulesDisabled(async ctx=>setDoc(path(ctx.firestore()),data))});
+ it("only staff and configured admin may read",async()=>{
+  for(const uid of [SHARED_UID,adminUid])assert.equal((await assertSucceeds(getDoc(path(testEnv.authenticatedContext(uid).firestore())))).data().uid,adminUid);
+  for(const ctx of [testEnv.unauthenticatedContext(),testEnv.authenticatedContext(OTHER_UID)])await assertFails(getDoc(path(ctx.firestore())));
+ });
+ it("no client can change or enumerate roles",async()=>{
+  for(const uid of [SHARED_UID,adminUid,OTHER_UID]){
+   const db=testEnv.authenticatedContext(uid).firestore();
+   await assertFails(setDoc(path(db),{...data,uid}));await assertFails(deleteDoc(path(db)));await assertFails(getDocs(collection(db,"settings")));
+  }
+ });
+ it("admin stock writes not yet enabled",async()=>{await assertFails(apply(testEnv.authenticatedContext(adminUid).firestore(),op(20)))});
+});

@@ -1,3 +1,4 @@
+import { installAdminMenu } from "./admin-menu.js?v=admin1";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { installStockUi } from "./stock-ui.js?v=entrycancel1";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
@@ -22,6 +23,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const stockUi=installStockUi(getFirestore(app));
 const SHARED_ACCOUNT_UID = "0OMf8hMlmPbhApS0yYvwmkoh6WK2";
+const adminMenu=installAdminMenu({config:firebaseConfig,staffAuth:auth,staffUid:SHARED_ACCOUNT_UID,staffDb:getFirestore(app)});
 
 const loginScreen = document.getElementById("loginScreen");
 const appMain = document.getElementById("app");
@@ -34,6 +36,7 @@ const statusLabel = document.getElementById("authStatus");
 let requestedQrModeOpened = false;
 
 function showSignedOut(message = "") {
+  adminMenu.close();
   stockUi.signOut();
   document.getElementById("nameScreen").hidden=true;
   loginScreen.hidden = false;
@@ -77,6 +80,7 @@ loginForm.addEventListener("submit", async (event) => {
 logoutButton.addEventListener("click", async () => {
   logoutButton.disabled = true;
   try {
+    adminMenu.close();
     window.clearOperatorName?.();
     await signOut(auth);
   } finally {
@@ -100,3 +104,5 @@ onAuthStateChanged(auth, async (user) => {
   showSignedIn();
 
 });
+
+window.addEventListener("pagehide",()=>adminMenu.close());

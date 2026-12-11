@@ -7,6 +7,11 @@ service cloud.firestore {
         && request.auth.uid == "0OMf8hMlmPbhApS0yYvwmkoh6WK2";
     }
 
+    // Bootstrap via Firebase console only; no client can grant itself a role.
+    match /settings/adminAccess {
+      allow get: if isSharedAccount() || (request.auth != null && request.auth.uid == resource.data.uid);
+      allow list, create, update, delete: if false;
+    }
     function validPos(pos) {
       return pos is string && pos.matches('^[0-9]{13}$');
     }
