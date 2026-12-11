@@ -12,6 +12,15 @@ service cloud.firestore {
       allow get: if isSharedAccount() || (request.auth != null && request.auth.uid == resource.data.uid);
       allow list, create, update, delete: if false;
     }
+    function isAdminAccount() {
+      return request.auth != null && !isSharedAccount()
+        && exists(/databases/$(database)/documents/settings/adminAccess)
+        && request.auth.uid == get(/databases/$(database)/documents/settings/adminAccess).data.uid;
+    }
+    function allowedMovement(d) {
+      return (isSharedAccount() && d.type in ['IN','OUT'])
+        || (isAdminAccount() && d.type == 'CORRECTION');
+    }
     // Backup account: console-managed role, read-only for inventory data.
     function isBackupAccount() {
       return request.auth != null
@@ -33,7 +42,7 @@ service cloud.firestore {
     // 商品マスタ: POSをドキュメントIDとして固定し、価格・スタッフ情報などの
     // 想定外フィールドを保存できないようにする。
     match /products/{pos} {
-      allow get, list: if isSharedAccount() || isBackupAccount();
+      allow get, list: if isSharedAccount() || isBackupAccount() || isAdminAccount();
 
       allow create: if isSharedAccount()
         && validPos(pos)
@@ -78,12 +87,14 @@ service cloud.firestore {
         && d.quantity is int && d.quantity >= 1 && d.quantity <= 9999
         && validBalance(d.beforeQuantity) && validBalance(d.afterQuantity)
         && ((d.type == 'IN' && d.afterQuantity == d.beforeQuantity + d.quantity)
-          || (d.type == 'OUT' && d.afterQuantity == d.beforeQuantity - d.quantity));
+          || (d.type == 'OUT' && d.afterQuantity == d.beforeQuantity - d.quantity)
+          || (d.type == 'CORRECTION' && (d.afterQuantity == d.beforeQuantity + d.quantity || d.afterQuantity == d.beforeQuantity - d.quantity)));
     }
     function matchingMovement(d, id) {
       let p = movementPath(d.lastMovementId);
       let m = getAfter(p).data;
-      return !exists(p) && validMovement(m, d.lastMovementId)
+      return !exists(p) && allowedMovement(m) && validMovement(m, d.lastMovementId)
+        && (m.type != 'CORRECTION' || exists(stockPath(d.pos,d.shelfNo)))
         && m.pos == d.pos && m.shelfNo == d.shelfNo && m.name == d.name
         && m.beforeQuantity == oldBalance(stockPath(d.pos,d.shelfNo))
         && m.afterQuantity == d.quantity;
@@ -106,13 +117,14 @@ service cloud.firestore {
         && s.updatedAt == request.time;
     }
     match /stock/{stockId} {
-      allow get, list: if isSharedAccount() || isBackupAccount();
-      allow create,update: if isSharedAccount() && validStock(request.resource.data,stockId);
+      allow get, list: if isSharedAccount() || isBackupAccount() || isAdminAccount();
+      allow create,update: if (isSharedAccount() || isAdminAccount()) && validStock(request.resource.data,stockId);
       allow delete: if false;
     }
     match /movements/{movementId} {
-      allow get, list: if isSharedAccount() || isBackupAccount();
-      allow create: if isSharedAccount() && validMovement(request.resource.data,movementId)
+      allow get, list: if isSharedAccount() || isBackupAccount() || isAdminAccount();
+      allow create: if allowedMovement(request.resource.data) && validMovement(request.resource.data,movementId)
+        && (request.resource.data.type != 'CORRECTION' || exists(stockPath(request.resource.data.pos,request.resource.data.shelfNo)))
         && matchingStock(request.resource.data,movementId);
       allow update,delete: if false;
     }
