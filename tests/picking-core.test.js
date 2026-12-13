@@ -1,0 +1,15 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {fold,groupStock,findProducts,itemPatch} from "../picking-core.js";
+test("positive stock only, sum and shelf order, one-character search",()=>{
+ const rows=[{pos:"1100000000001",name:"クッション ピンク",shelfNo:"28",quantity:5},{pos:"1100000000001",name:"クッション ピンク",shelfNo:"12",quantity:3},{pos:"1100000000002",name:"クッション ホワイト",shelfNo:"10",quantity:1},{pos:"1100000000003",name:"マグ",shelfNo:"01",quantity:0}];
+ const m=groupStock(rows);
+ assert.equal(m.size,2);assert.equal(m.get(rows[0].pos).total,8);assert.deepEqual(m.get(rows[0].pos).places.map(p=>p.shelf),["12","28"]);
+ assert.equal(findProducts(m,"く","name").length,2);assert.equal(findProducts(m,"くっしょん ぴ","name").length,1);assert.equal(findProducts(m,rows[0].pos,"pos").length,1);assert.equal(findProducts(m,"","name").length,0);assert.equal(fold("ｸｯｼｮﾝ"),"くっしょん");
+});
+test("claim, complete, release, undo and quantity guard",()=>{
+ const todo={state:"todo",owner:"",needed:2};const working={...todo,...itemPatch(todo,"claim","A","device-A")};
+ assert.throws(()=>itemPatch(working,"claim","B","device-B"));assert.throws(()=>itemPatch(working,"done","B","device-B"));
+ assert.equal(itemPatch(working,"done","A","device-A").state,"done");assert.equal(itemPatch(working,"release","B","device-B").state,"todo");assert.equal(itemPatch({...working,state:"done"},"undo","B","device-B").state,"todo");
+ assert.deepEqual(itemPatch(todo,"quantity","A","device-A",5),{needed:5});assert.throws(()=>itemPatch(todo,"quantity","A","device-A",0));
+});
