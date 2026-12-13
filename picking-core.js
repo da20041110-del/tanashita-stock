@@ -35,3 +35,32 @@ export async function changeItem(db,sdk,memoId,item,action,actor,owner,needed){
   tx.update(ref,{...itemPatch(old,action,actor,owner,needed),rev:old.rev+1,updatedAt:serverTimestamp()});
  });
 }
+
+export function parseCurrentCatalog(data,now=Date.now()){
+ const checked=Date.parse(data?.checkedAt),source=Date.parse(data?.catalogGeneratedAt);
+ if(data?.version!==1||!Number.isFinite(checked)||!Number.isFinite(source)||checked>now+300000||source>checked+300000||now-checked>72*3600000||now-source>96*3600000||!data.products||typeof data.products!=="object"||Array.isArray(data.products))throw Error("Current catalog unavailable");
+ const map=new Map();
+ for(const [pos,name] of Object.entries(data.products)){
+  if(!/^[0-9]{13}$/.test(pos)||typeof name!=="string"||!name.trim()||name.length>120)throw Error("Invalid catalog row");
+  map.set(pos,name);
+ }
+ if(!map.size)throw Error("Empty catalog");
+ return map;
+}
+export function pickingCandidates({stock,current,lookup,query,mode}){
+ const q=fold(query);
+ if(!q)return [];
+ if(mode!=="name"){
+  if(!/^[0-9]{13}$/.test(q))return [];
+  const s=stock.get(q),name=lookup(q)||s?.name;
+  return name?[{pos:q,name,places:s?.places||[],total:s?.total||0}]:[];
+ }
+ const found=new Map();
+ for(const g of stock.values())if(fold(g.name).includes(q))found.set(g.pos,g);
+ for(const [pos,name] of current){
+  if(found.has(pos)||!fold(name).includes(q))continue;
+  const s=stock.get(pos);
+  found.set(pos,{pos,name,places:s?.places||[],total:s?.total||0});
+ }
+ return [...found.values()].sort((a,b)=>Number(b.total>0)-Number(a.total>0)||a.name.localeCompare(b.name,"ja")||a.pos.localeCompare(b.pos));
+}
