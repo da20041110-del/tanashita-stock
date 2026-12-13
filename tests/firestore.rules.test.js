@@ -299,6 +299,19 @@ describe("Shared picking memos",()=>{
   assert.equal((await getDoc(stock(a))).data().quantity,before);
   assert.equal((await getDocs(collection(a,"movements"))).size,1);
  });
+ it("removes an unfinished memo from every shared list without changing stock",async()=>{
+  const a=testEnv.authenticatedContext(SHARED_UID).firestore(),b=testEnv.authenticatedContext(SHARED_UID).firestore();
+  await apply(a,op(1));
+  const before=(await getDoc(stock(a))).data().quantity;
+  const active=db=>sdk.query(collection(db,"pickingMemos"),sdk.where("archived","==",false));
+  assert.equal((await getDocs(active(b))).size,1);
+  assert.equal((await getDoc(ir(a))).data().state,"todo");
+  await assertSucceeds(updateDoc(mr(a),{archived:true,rev:1,updatedAt:serverTimestamp()}));
+  assert.equal((await getDocs(active(b))).size,0);
+  await assert.rejects(changeItem(b,sdk,id,(await getDoc(ir(b))).data(),"claim","B",ownerB));
+  assert.equal((await getDoc(stock(b))).data().quantity,before);
+  assert.equal((await getDocs(collection(b,"movements"))).size,1);
+ });
  it("rejects strangers, malformed values, stale revisions and archived item writes",async()=>{
   const a=testEnv.authenticatedContext(SHARED_UID).firestore();
   for(const ctx of [testEnv.unauthenticatedContext(),testEnv.authenticatedContext(OTHER_UID)]){const b=ctx.firestore();await assertFails(getDoc(mr(b)));await assertFails(getDoc(ir(b)));await assertFails(setDoc(mr(b),memo()))}
