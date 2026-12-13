@@ -1,3 +1,4 @@
+import {installPickingUi} from "./picking-ui.js?v=pick1";
 import { installAdminMenu } from "./admin-menu.js?v=correction2";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { installStockUi } from "./stock-ui.js?v=correction1";
@@ -22,6 +23,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const stockUi=installStockUi(getFirestore(app));
+const pickingUi=installPickingUi(getFirestore(app));
 const SHARED_ACCOUNT_UID = "0OMf8hMlmPbhApS0yYvwmkoh6WK2";
 const adminMenu=installAdminMenu({config:firebaseConfig,staffAuth:auth,staffUid:SHARED_ACCOUNT_UID,staffDb:getFirestore(app)});
 
@@ -38,6 +40,7 @@ let requestedQrModeOpened = false;
 function showSignedOut(message = "") {
   adminMenu.close();
   stockUi.signOut();
+  pickingUi.signOut();
   document.getElementById("nameScreen").hidden=true;
   loginScreen.hidden = false;
   appMain.hidden = true;
@@ -52,6 +55,7 @@ function showSignedIn() {
   statusLabel.textContent = "ログイン中";
   loginMessage.textContent = "";
   stockUi.signIn();
+  pickingUi.signIn();
   window.showOperatorGate?.();
 }
 
