@@ -408,13 +408,14 @@ mapViewport.addEventListener("click",event=>{
 
 const screenHistory=[];
 function showScreen(id,{remember=true}={}){
- if(window.stockBusy)return;
+ if(window.stockBusy||window.pickingBusy)return;
  const current=document.querySelector(".screen.active")?.id;
  if(current==="map"&&id!=="map")mapViewSaved={width:mapWidth,left:mapViewport.scrollLeft,top:mapViewport.scrollTop};
  if(remember&&current&&current!==id)screenHistory.push(current);
  if(id!=="scan")stopQrCamera();
  if(id!=="product")stopBarcodeScanner("product");
  if(id!=="entry")stopBarcodeScanner("entry");
+ if(id!=="picking")stopBarcodeScanner("picking");
  document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active",s.id===id));
  if(id==="map"&&current!=="map"){
   if(!remember&&mapViewSaved){
@@ -429,11 +430,12 @@ function showScreen(id,{remember=true}={}){
  if(id==="shelf"){const n=document.getElementById("shelfQuery").value;document.querySelector("#shelf h2").textContent=n?"棚下 No."+n+" の在庫":"棚番号から探す"}
  window.scrollTo({top:0,behavior:"smooth"});
  window.onStockScreen?.(id);
+ window.onPickingScreen?.(id);
  if(id==="home")window.dispatchEvent(new Event("stock-home"));
 }
 window.openStockShelf=()=>showScreen("shelf");
 function goBack(){
- if(window.stockBusy)return;
+ if(window.stockBusy||window.pickingBusy)return;
  const current=document.querySelector(".screen.active")?.id;
  if(current==="entry"&&!confirmDiscardEntry())return;
  const previous=screenHistory.pop()||"home";
@@ -500,7 +502,7 @@ function stopQrCamera(){
  qrVideo.srcObject=null;
 }
 async function startQrCamera(){
- if(window.stockBusy)return;
+ if(window.stockBusy||window.pickingBusy)return;
  if(!document.getElementById("scan").classList.contains("active"))showScreen("scan");
  stopQrCamera();
  const generation=qrGeneration;
@@ -655,6 +657,10 @@ window.installCorrectionBarcodeScanner=(ids,onResult)=>{
 };
 window.addEventListener("pagehide",()=>stopBarcodeScanner("correction"));
 document.addEventListener("visibilitychange",()=>{if(document.hidden)stopBarcodeScanner("correction")});
+createBarcodeScanner("picking",{start:"pickScanStart",video:"pickScanVideo",camera:"pickScanCamera",actions:"pickScanActions",message:"pickScanMessage",capture:"pickScanCapture",clear:"pickScanClear"},code=>window.pickingBarcodeResult?.(code));
+window.stopPickingBarcode=()=>stopBarcodeScanner("picking");
+window.addEventListener("pagehide",window.stopPickingBarcode);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)window.stopPickingBarcode()});
 createBarcodeScanner("entry",{start:"startEntryBarcodeButton",video:"entryBarcodeVideo",camera:"entryBarcodeCamera",actions:"entryBarcodeActions",message:"entryBarcodeMessage",capture:"captureEntryBarcodeButton",clear:"clearEntryBarcodeButton"},code=>{
  document.getElementById("entryPos").value=code;
  const product=productCatalog[code];

@@ -277,3 +277,35 @@ describe("Administrator inventory correction",()=>{
   assert.equal((await getDoc(stock(db))).data().quantity,4);
  });
 });
+
+import {changeItem} from "../picking-core.js";
+
+describe("Shared picking memos",()=>{
+ const id="test-picking-memo-01",ownerA="test-device-owner-A",ownerB="test-device-owner-B";
+ const mr=db=>doc(db,"pickingMemos",id),ir=db=>doc(db,"pickingMemos",id,"items",POS);
+ const memo=()=>({title:"品出し",createdBy:"担当A",createdAt:serverTimestamp(),updatedAt:serverTimestamp(),archived:false,rev:0});
+ const item=()=>({pos:POS,name:"テスト商品",needed:3,state:"todo",worker:"",owner:"",rev:0,updatedAt:serverTimestamp()});
+ beforeEach(async()=>{const db=testEnv.authenticatedContext(SHARED_UID).firestore();await setDoc(mr(db),memo());await setDoc(ir(db),item())});
+ it("shared edits serialize across devices and cannot alter stock",async()=>{
+  const a=testEnv.authenticatedContext(SHARED_UID).firestore(),b=testEnv.authenticatedContext(SHARED_UID).firestore();
+  await apply(a,op(1));const before=(await getDoc(stock(a))).data().quantity;
+  const initial=(await getDoc(ir(a))).data();
+  const attempts=await Promise.allSettled([changeItem(a,sdk,id,initial,"claim","A",ownerA),changeItem(b,sdk,id,initial,"claim","B",ownerB)]);
+  assert.equal(attempts.filter(x=>x.status==="fulfilled").length,1);
+  const current=(await getDoc(ir(a))).data();assert.equal(current.state,"working");
+  await assert.rejects(changeItem(b,sdk,id,initial,"done","B",ownerB));
+  await changeItem(a,sdk,id,current,"done",current.worker,current.owner);
+  assert.equal((await getDoc(ir(b))).data().state,"done");
+  assert.equal((await getDoc(stock(a))).data().quantity,before);
+  assert.equal((await getDocs(collection(a,"movements"))).size,1);
+ });
+ it("rejects strangers, malformed values, stale revisions and archived item writes",async()=>{
+  const a=testEnv.authenticatedContext(SHARED_UID).firestore();
+  for(const ctx of [testEnv.unauthenticatedContext(),testEnv.authenticatedContext(OTHER_UID)]){const b=ctx.firestore();await assertFails(getDoc(mr(b)));await assertFails(getDoc(ir(b)));await assertFails(setDoc(mr(b),memo()))}
+  await assertFails(updateDoc(ir(a),{needed:0,rev:1,updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(ir(a),{needed:4,rev:0,updatedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(mr(a),{archived:true,rev:1,updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(ir(a),{needed:4,rev:1,updatedAt:serverTimestamp()}));
+  await assertFails(deleteDoc(ir(a)));await assertFails(deleteDoc(mr(a)));
+ });
+});

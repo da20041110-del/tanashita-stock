@@ -1,0 +1,124 @@
+import * as sdk from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import {groupStock,findProducts,changeItem} from "./picking-core.js?v=pick1";
+const {collection,doc,query,where,limit,onSnapshot,runTransaction,serverTimestamp}=sdk;
+export function installPickingUi(db){
+ const $=id=>document.getElementById(id),screen=$("picking"),status=$("pickStatus");
+ const list=$("pickList"),detail=$("pickDetail"),itemsEl=$("pickItems"),results=$("pickResults"),search=$("pickQuery");
+ let active=false,authenticated=false,generation=0,selected=null,memo=null,items=[],stock=new Map(),stockReady=false,itemsReady=false,memoReady=false,listReady=false,busy=false,mode="name",unsubs=[],detailUnsubs=[],stockUnsub=null;
+ const actor=()=>String(sessionStorage.getItem("tanashitaOperator")||"").trim();
+ const owner=crypto.randomUUID();
+ const live=()=>active&&authenticated&&!!actor();
+ const text=(tag,value,cls)=>{const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;return el};
+ const button=(label,fn,disabled=false)=>{const el=text("button",label,"secondary-button");el.type="button";el.disabled=disabled;el.onclick=fn;return el};
+ const fail=err=>{status.textContent=err?.code==="permission-denied"?"品出しメモの利用許可を管理者に確認してください。":err?.code?"通信を確認し、保存結果を再確認してください。":err?.message||"処理できませんでした。"};
+ const writable=()=>live()&&memoReady&&itemsReady&&memo&&!memo.archived&&!busy;
+ const setStatus=s=>status.textContent=s;
+ function stopDetail(){
+  detailUnsubs.forEach(fn=>fn());detailUnsubs=[];stockUnsub?.();stockUnsub=null;
+  selected=null;memo=null;items=[];stock=new Map();stockReady=false;itemsReady=false;memoReady=false;
+  window.stopPickingBarcode?.();detail.hidden=true;list.hidden=false;
+ }
+ function stop(){generation++;active=false;unsubs.forEach(fn=>fn());unsubs=[];stopDetail();listReady=false;results.replaceChildren();itemsEl.replaceChildren();}
+ async function work(fn){
+  if(!live()||busy)return false;const g=generation;busy=true;window.pickingBusy=true;renderItems();renderSearch();setStatus("保存中…");
+  try{await fn();if(g===generation&&live())setStatus("保存しました");return true}
+  catch(err){if(g===generation&&live())fail(err);return false}
+  finally{busy=false;window.pickingBusy=false;if(g===generation&&live()){renderItems();renderSearch()}}
+ }
+ function listenList(){
+  unsubs.forEach(fn=>fn());unsubs=[];listReady=false;$("pickSaved").replaceChildren(text("p","共有メモを確認中…","muted"));
+  const archived=$("pickArchived").checked,g=generation;
+  unsubs.push(onSnapshot(query(collection(db,"pickingMemos"),where("archived","==",archived),limit(101)),{includeMetadataChanges:true},snap=>{
+   if(g!==generation||!live())return;
+   const out=$("pickSaved");out.replaceChildren();listReady=!snap.metadata.fromCache;
+   if(!listReady){out.append(text("p","通信確認中…","muted"));return}
+   const docs=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.updatedAt?.seconds||0)-(a.updatedAt?.seconds||0));
+   if(!docs.length)out.append(text("p","保存済みメモはありません。","muted"));
+   for(const m of docs.slice(0,100))out.append(button(m.title+"　（"+m.createdBy+"）",()=>openMemo(m.id),busy));
+   if(docs.length>100)out.append(text("p","100件まで表示しています。不要なメモを整理してください。","muted"));
+  },err=>{listReady=false;fail(err)}));
+ }
+ function openMemo(id){
+  if(!live()||busy)return;stopDetail();selected=id;list.hidden=true;detail.hidden=false;search.value="";$("pickTitleEdit").value="";$("pickMemoHeading").textContent="読み込み中…";itemsEl.replaceChildren();results.replaceChildren();setStatus("");
+  const g=generation,valid=()=>live()&&g===generation&&selected===id;
+  detailUnsubs.push(onSnapshot(doc(db,"pickingMemos",id),{includeMetadataChanges:true},snap=>{
+   if(!valid())return;memoReady=!snap.metadata.fromCache&&snap.exists();memo=snap.exists()?snap.data():null;
+   $("pickMemoHeading").textContent=memo?.title||"メモを確認できません";
+   if(document.activeElement!==$("pickTitleEdit"))$("pickTitleEdit").value=memo?.title||"";
+   renderItems();renderSearch();
+  },err=>{memoReady=false;fail(err);renderItems();renderSearch()}));
+  detailUnsubs.push(onSnapshot(query(collection(db,"pickingMemos",id,"items"),limit(201)),{includeMetadataChanges:true},snap=>{
+   if(!valid())return;itemsReady=!snap.metadata.fromCache&&snap.size<=200;items=snap.docs.map(d=>d.data());if(snap.size>200)setStatus("商品数が上限を超えています。管理者へ確認してください。");renderItems();renderSearch();
+  },err=>{itemsReady=false;fail(err);renderItems();renderSearch()}));
+  stockUnsub=onSnapshot(query(collection(db,"stock"),where("quantity",">",0),limit(3001)),{includeMetadataChanges:true},snap=>{
+   if(!valid())return;stockReady=!snap.metadata.fromCache&&snap.size<=3000;stock=stockReady?groupStock(snap.docs.map(d=>d.data())):new Map();
+   $("pickStockStatus").textContent=snap.size>3000?"在庫検索上限を超えています。管理者に確認してください。":stockReady?"最新の棚下在庫を表示中":"在庫の通信確認中…";
+   renderItems();renderSearch();
+  },err=>{stockReady=false;fail(err);renderItems();renderSearch()});
+ }
+ function renderSearch(){
+  results.replaceChildren();
+  $("pickMatches").textContent="";
+  if(!selected||!stockReady||!writable())return;
+  const matches=findProducts(stock,search.value,mode);
+  $("pickMatches").textContent=search.value.trim()?matches.length+"件":"";
+  for(const p of matches.slice(0,50)){
+   const el=button(p.name+" / 在庫 "+p.total+"個",()=>addProduct(p),items.some(i=>i.pos===p.pos)||busy);results.append(el);
+  }
+ }
+ async function addProduct(p){
+  if(!writable()||!stockReady||items.length>=200||items.some(i=>i.pos===p.pos))return;
+  const raw=prompt(p.name+" の必要個数","1");if(raw===null)return;const needed=Number(raw);
+  if(!/^[0-9]+$/.test(raw.trim())||!Number.isInteger(needed)||needed<1||needed>9999){setStatus("必要個数は1〜9999個で入力してください。");return}
+  const id=selected;
+  await work(()=>runTransaction(db,async tx=>{
+   const parent=doc(db,"pickingMemos",id),ref=doc(db,"pickingMemos",id,"items",p.pos),[m,i]=await Promise.all([tx.get(parent),tx.get(ref)]);
+   if(!m.exists()||m.data().archived||i.exists())throw Error("他のスタッフが更新しました。最新の表示を確認してください。");
+   tx.set(ref,{pos:p.pos,name:p.name,needed,state:"todo",worker:"",owner:"",rev:0,updatedAt:serverTimestamp()});
+   tx.update(parent,{rev:m.data().rev+1,updatedAt:serverTimestamp()});
+  }));
+ }
+ function change(i,a,n){if(!writable())return;const id=selected;void work(()=>changeItem(db,sdk,id,i,a,actor(),owner,n))}
+ function renderItems(){
+  if(!selected)return;
+  const enabled=writable();
+  $("pickScanStart").disabled=!enabled||!stockReady;
+  $("pickTitleSave").disabled=!enabled;$("pickArchive").disabled=busy||!memoReady||!itemsReady||!memo;
+  $("pickArchive").textContent=memo?.archived?"作業中へ戻す":"完了メモとして整理";
+  $("pickSearchBlock").hidden=!!memo?.archived;
+  const total=items.length,done=items.filter(i=>i.state==="done").length;
+  $("pickProgress").textContent=done+" / "+total+"商品 完了";
+  $("pickProgressBar").value=total?done/total:0;
+  itemsEl.replaceChildren();
+  if(!itemsReady){itemsEl.append(text("p","共有データの通信確認中…","muted"));return}
+  const order=$("pickSort").value,visible=items.filter(i=>!$("pickUnfinished").checked||i.state!=="done");
+  visible.sort((a,b)=>order==="shelf"?(stock.get(a.pos)?.places[0]?.shelf||"99").localeCompare(stock.get(b.pos)?.places[0]?.shelf||"99")||a.name.localeCompare(b.name,"ja"):a.name.localeCompare(b.name,"ja"));
+  for(const i of visible){
+   const card=text("div","","stock-row pick-item"),g=stock.get(i.pos),label=text("label","","pick-check"),cb=document.createElement("input");cb.type="checkbox";cb.checked=i.state==="done";cb.disabled=!enabled||(i.state==="working"&&i.owner!==owner);cb.onchange=()=>{cb.checked=i.state==="done";change(i,i.state==="done"?"undo":"done")};label.append(cb,text("b",i.name));card.append(label,text("p","必要 "+i.needed+"個","pick-needed"),text("small","POS "+i.pos));
+   if(stockReady){
+    if(g)for(const p of g.places)card.append(text("div","棚下 No."+p.shelf+"　"+p.quantity+"個"));
+    else card.append(text("div","現在の棚下在庫なし"));
+    if(i.state!=="done"&&(g?.total||0)<i.needed)card.append(text("p","在庫不足： "+(i.needed-(g?.total||0))+"個","pick-short"));
+   }else card.append(text("small","最新在庫を確認できません"));
+   if(i.state!=="todo")card.append(text("p",(i.state==="done"?"完了：":"品出し中：")+i.worker,"pick-state"));
+   if(i.state==="todo"){
+    card.append(button("品出しを開始する",()=>change(i,"claim"),!enabled),button("必要個数を変更",()=>{const s=prompt("必要個数",String(i.needed));if(s!==null&&/^[0-9]+$/.test(s.trim()))change(i,"quantity",Number(s));},!enabled),button("商品を削除",()=>{if(confirm(i.name+" を削除しますか？"))change(i,"delete")},!enabled));
+   }else if(i.state==="working")card.append(button("担当を解除",()=>{if(confirm("品出し中の担当を解除しますか？"))change(i,"release")},!enabled));
+   itemsEl.append(card);
+  }
+  if(!visible.length)itemsEl.append(text("p","表示する商品はありません。","muted"));
+ }
+ $("pickNew").onclick=()=>{if(!listReady||busy)return;const title=$("pickNewTitle").value.trim();if(!title||title.length>80){setStatus("タイトルを1〜80文字で入力してください。");return}const id=crypto.randomUUID();void work(()=>runTransaction(db,async tx=>{const ref=doc(db,"pickingMemos",id);tx.set(ref,{title,createdBy:actor(),createdAt:serverTimestamp(),updatedAt:serverTimestamp(),archived:false,rev:0})})).then(ok=>{if(ok&&live()){$("pickNewTitle").value="";if(!$("pickArchived").checked)openMemo(id)}})};
+ $("pickArchived").onchange=listenList;$("pickBackList").onclick=()=>{if(!busy){stopDetail();listenList()}};
+ function updateMemo(patch){if(!memoReady||!itemsReady||!memo||busy)return;const id=selected,rev=memo.rev;void work(()=>runTransaction(db,async tx=>{const ref=doc(db,"pickingMemos",id),s=await tx.get(ref);if(!s.exists()||s.data().rev!==rev)throw Error("別のスタッフが更新しました。再確認してください。");tx.update(ref,{...patch,rev:rev+1,updatedAt:serverTimestamp()})}))}
+ $("pickTitleSave").onclick=()=>{const title=$("pickTitleEdit").value.trim();if(writable()&&title&&title.length<=80)updateMemo({title})};
+ $("pickArchive").onclick=()=>{if(!memo)return;if(!memo.archived&&items.some(i=>i.state!=="done")){setStatus("すべての商品が完了してから整理してください。");return}if(confirm(memo.archived?"作業中へ戻しますか？":"完了メモとして整理しますか？"))updateMemo({archived:!memo.archived})};
+ search.oninput=renderSearch;$("pickSort").onchange=renderItems;$("pickUnfinished").onchange=renderItems;
+ for(const b of screen.querySelectorAll("[data-pick-mode]"))b.onclick=()=>{mode=b.dataset.pickMode;window.stopPickingBarcode?.();search.value="";search.inputMode=mode==="name"?"search":"numeric";search.placeholder=mode==="name"?"商品名を入力":"POSを入力";for(const x of screen.querySelectorAll("[data-pick-mode]"))x.classList.toggle("active",x===b);renderSearch();if(mode!=="barcode")search.focus();else $("pickScanStart").click()};
+ window.pickingBarcodeResult=code=>{if(!writable())return;mode="barcode";search.value=code;renderSearch()};
+ $("pickScanClose").onclick=()=>window.stopPickingBarcode?.();
+ window.onPickingScreen=id=>{if(id!=="picking"){stop();return}if(!authenticated||active)return;active=true;generation++;listenList()};
+ window.addEventListener("pagehide",stop);
+ window.addEventListener("pageshow",()=>{if(screen.classList.contains("active")&&!active)window.onPickingScreen("picking")});
+ return {signIn(){authenticated=true},signOut(){authenticated=false;stop()}};
+}

@@ -129,6 +129,55 @@ service cloud.firestore {
       allow update,delete: if false;
     }
 
+
+    // Shared picking notes: isolated from inventory and movement writes.
+    function memoText(s,max) {
+      return s is string && s.size() >= 1 && s.size() <= max && s.matches('.*\\S.*');
+    }
+    function memoParent(id) {
+      return /databases/$(database)/documents/pickingMemos/$(id);
+    }
+    function validMemo(d) {
+      return d.keys().hasAll(['title','createdBy','createdAt','updatedAt','archived','rev'])
+        && d.keys().hasOnly(['title','createdBy','createdAt','updatedAt','archived','rev'])
+        && memoText(d.title,80) && memoText(d.createdBy,30)
+        && d.createdAt is timestamp && d.updatedAt == request.time
+        && d.archived is bool && d.rev is int && d.rev >= 0;
+    }
+    function validPickingItem(d,pos) {
+      return d.keys().hasAll(['pos','name','needed','state','worker','owner','rev','updatedAt'])
+        && d.keys().hasOnly(['pos','name','needed','state','worker','owner','rev','updatedAt'])
+        && validPos(pos) && d.pos == pos && validProductName(d.name)
+        && d.needed is int && d.needed >= 1 && d.needed <= 9999
+        && d.state in ['todo','working','done']
+        && d.rev is int && d.rev >= 0 && d.updatedAt == request.time
+        && ((d.state == 'todo' && d.worker == '' && d.owner == '')
+         || (d.state in ['working','done'] && memoText(d.worker,30) && validId(d.owner)));
+    }
+    match /pickingMemos/{memoId} {
+      allow get,list: if isSharedAccount();
+      allow create: if isSharedAccount() && validId(memoId) && validMemo(request.resource.data)
+        && request.resource.data.createdAt == request.time && request.resource.data.rev == 0 && !request.resource.data.archived;
+      allow update: if isSharedAccount() && validMemo(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.rev == resource.data.rev + 1;
+      allow delete: if false;
+      match /items/{pos} {
+        allow get,list: if isSharedAccount();
+        allow create: if isSharedAccount() && exists(memoParent(memoId))
+          && !get(memoParent(memoId)).data.archived
+          && validPickingItem(request.resource.data,pos)
+          && request.resource.data.rev == 0 && request.resource.data.state == 'todo';
+        allow update: if isSharedAccount() && !get(memoParent(memoId)).data.archived
+          && validPickingItem(request.resource.data,pos)
+          && request.resource.data.name == resource.data.name
+          && request.resource.data.rev == resource.data.rev + 1;
+        allow delete: if isSharedAccount() && !get(memoParent(memoId)).data.archived
+          && resource.data.state == 'todo';
+      }
+    }
+
     // 未定義コレクションはすべて拒否。
     match /{document=**} {
       allow read, write: if false;
