@@ -20,9 +20,9 @@ export function installPickingUi(db){
  }
  function stop(){generation++;active=false;unsubs.forEach(fn=>fn());unsubs=[];stopDetail();listReady=false;results.replaceChildren();itemsEl.replaceChildren();}
  async function work(fn){
-  if(!live()||busy)return;const g=generation;busy=true;window.pickingBusy=true;renderItems();renderSearch();setStatus("保存中…");
-  try{await fn();if(g===generation&&live())setStatus("保存しました")}
-  catch(err){if(g===generation&&live())fail(err)}
+  if(!live()||busy)return false;const g=generation;busy=true;window.pickingBusy=true;renderItems();renderSearch();setStatus("保存中…");
+  try{await fn();if(g===generation&&live())setStatus("保存しました");return true}
+  catch(err){if(g===generation&&live())fail(err);return false}
   finally{busy=false;window.pickingBusy=false;if(g===generation&&live()){renderItems();renderSearch()}}
  }
  function listenList(){
@@ -58,6 +58,7 @@ export function installPickingUi(db){
  }
  function renderSearch(){
   results.replaceChildren();
+  $("pickMatches").textContent="";
   if(!selected||!stockReady||!writable())return;
   const matches=findProducts(stock,search.value,mode);
   $("pickMatches").textContent=search.value.trim()?matches.length+"件":"";
@@ -74,12 +75,14 @@ export function installPickingUi(db){
    const parent=doc(db,"pickingMemos",id),ref=doc(db,"pickingMemos",id,"items",p.pos),[m,i]=await Promise.all([tx.get(parent),tx.get(ref)]);
    if(!m.exists()||m.data().archived||i.exists())throw Error("他のスタッフが更新しました。最新の表示を確認してください。");
    tx.set(ref,{pos:p.pos,name:p.name,needed,state:"todo",worker:"",owner:"",rev:0,updatedAt:serverTimestamp()});
+   tx.update(parent,{rev:m.data().rev+1,updatedAt:serverTimestamp()});
   }));
  }
  function change(i,a,n){if(!writable())return;const id=selected;void work(()=>changeItem(db,sdk,id,i,a,actor(),owner,n))}
  function renderItems(){
   if(!selected)return;
   const enabled=writable();
+  $("pickScanStart").disabled=!enabled||!stockReady;
   $("pickTitleSave").disabled=!enabled;$("pickArchive").disabled=busy||!memoReady||!itemsReady||!memo;
   $("pickArchive").textContent=memo?.archived?"作業中へ戻す":"完了メモとして整理";
   $("pickSearchBlock").hidden=!!memo?.archived;
@@ -105,7 +108,7 @@ export function installPickingUi(db){
   }
   if(!visible.length)itemsEl.append(text("p","表示する商品はありません。","muted"));
  }
- $("pickNew").onclick=()=>{if(!listReady||busy)return;const title=$("pickNewTitle").value.trim();if(!title||title.length>80){setStatus("タイトルを1〜80文字で入力してください。");return}const id=crypto.randomUUID();void work(()=>runTransaction(db,async tx=>{const ref=doc(db,"pickingMemos",id);tx.set(ref,{title,createdBy:actor(),createdAt:serverTimestamp(),updatedAt:serverTimestamp(),archived:false,rev:0})})).then(()=>{$("pickNewTitle").value=""})};
+ $("pickNew").onclick=()=>{if(!listReady||busy)return;const title=$("pickNewTitle").value.trim();if(!title||title.length>80){setStatus("タイトルを1〜80文字で入力してください。");return}const id=crypto.randomUUID();void work(()=>runTransaction(db,async tx=>{const ref=doc(db,"pickingMemos",id);tx.set(ref,{title,createdBy:actor(),createdAt:serverTimestamp(),updatedAt:serverTimestamp(),archived:false,rev:0})})).then(ok=>{if(ok&&live()){$("pickNewTitle").value="";if(!$("pickArchived").checked)openMemo(id)}})};
  $("pickArchived").onchange=listenList;$("pickBackList").onclick=()=>{if(!busy){stopDetail();listenList()}};
  function updateMemo(patch){if(!memoReady||!itemsReady||!memo||busy)return;const id=selected,rev=memo.rev;void work(()=>runTransaction(db,async tx=>{const ref=doc(db,"pickingMemos",id),s=await tx.get(ref);if(!s.exists()||s.data().rev!==rev)throw Error("別のスタッフが更新しました。再確認してください。");tx.update(ref,{...patch,rev:rev+1,updatedAt:serverTimestamp()})}))}
  $("pickTitleSave").onclick=()=>{const title=$("pickTitleEdit").value.trim();if(writable()&&title&&title.length<=80)updateMemo({title})};
@@ -116,5 +119,6 @@ export function installPickingUi(db){
  $("pickScanClose").onclick=()=>window.stopPickingBarcode?.();
  window.onPickingScreen=id=>{if(id!=="picking"){stop();return}if(!authenticated||active)return;active=true;generation++;listenList()};
  window.addEventListener("pagehide",stop);
+ window.addEventListener("pageshow",()=>{if(screen.classList.contains("active")&&!active)window.onPickingScreen("picking")});
  return {signIn(){authenticated=true},signOut(){authenticated=false;stop()}};
 }
