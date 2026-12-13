@@ -1,5 +1,5 @@
 import * as sdk from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem} from "./picking-core.js?v=pick2";
+import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem} from "./picking-core.js?v=pick3";
 const {collection,doc,query,where,limit,onSnapshot,runTransaction,serverTimestamp}=sdk;
 export function installPickingUi(db){
  const $=id=>document.getElementById(id),screen=$("picking"),status=$("pickStatus");
@@ -33,8 +33,8 @@ export function installPickingUi(db){
  }
  function listenList(){
   unsubs.forEach(fn=>fn());unsubs=[];listReady=false;$("pickSaved").replaceChildren(text("p","共有メモを確認中…","muted"));
-  const archived=$("pickArchived").checked,g=generation;
-  unsubs.push(onSnapshot(query(collection(db,"pickingMemos"),where("archived","==",archived),limit(101)),{includeMetadataChanges:true},snap=>{
+  const g=generation;
+  unsubs.push(onSnapshot(query(collection(db,"pickingMemos"),where("archived","==",false),limit(101)),{includeMetadataChanges:true},snap=>{
    if(g!==generation||!live())return;
    const out=$("pickSaved");out.replaceChildren();listReady=!snap.metadata.fromCache;
    if(!listReady){out.append(text("p","通信確認中…","muted"));return}
@@ -49,6 +49,7 @@ export function installPickingUi(db){
   const g=generation,valid=()=>live()&&g===generation&&selected===id;
   detailUnsubs.push(onSnapshot(doc(db,"pickingMemos",id),{includeMetadataChanges:true},snap=>{
    if(!valid())return;memoReady=!snap.metadata.fromCache&&snap.exists();memo=snap.exists()?snap.data():null;
+   if(memoReady&&memo.archived){stopDetail();listenList();setStatus("このメモは削除されました。");return}
    $("pickMemoHeading").textContent=memo?.title||"メモを確認できません";
    if(document.activeElement!==$("pickTitleEdit"))$("pickTitleEdit").value=memo?.title||"";
    renderItems();renderSearch();
@@ -91,7 +92,7 @@ export function installPickingUi(db){
   const enabled=writable();
   $("pickScanStart").disabled=!enabled||!stockReady;
   $("pickTitleSave").disabled=!enabled;$("pickArchive").disabled=busy||!memoReady||!itemsReady||!memo;
-  $("pickArchive").textContent=memo?.archived?"作業中へ戻す":"完了メモとして整理";
+  $("pickArchive").textContent="メモを削除";
   $("pickSearchBlock").hidden=!!memo?.archived;
   const total=items.length,done=items.filter(i=>i.state==="done").length;
   $("pickProgress").textContent=done+" / "+total+"商品 完了";
@@ -115,11 +116,11 @@ export function installPickingUi(db){
   }
   if(!visible.length)itemsEl.append(text("p","表示する商品はありません。","muted"));
  }
- $("pickNew").onclick=()=>{if(!listReady||busy)return;const title=$("pickNewTitle").value.trim();if(!title||title.length>80){setStatus("タイトルを1〜80文字で入力してください。");return}const id=crypto.randomUUID();void work(()=>runTransaction(db,async tx=>{const ref=doc(db,"pickingMemos",id);tx.set(ref,{title,createdBy:actor(),createdAt:serverTimestamp(),updatedAt:serverTimestamp(),archived:false,rev:0})})).then(ok=>{if(ok&&live()){$("pickNewTitle").value="";if(!$("pickArchived").checked)openMemo(id)}})};
- $("pickArchived").onchange=listenList;$("pickBackList").onclick=()=>{if(!busy){stopDetail();listenList()}};
- function updateMemo(patch){if(!memoReady||!itemsReady||!memo||busy)return;const id=selected,rev=memo.rev;void work(()=>runTransaction(db,async tx=>{const ref=doc(db,"pickingMemos",id),s=await tx.get(ref);if(!s.exists()||s.data().rev!==rev)throw Error("別のスタッフが更新しました。再確認してください。");tx.update(ref,{...patch,rev:rev+1,updatedAt:serverTimestamp()})}))}
+ $("pickNew").onclick=()=>{if(!listReady||busy)return;const title=$("pickNewTitle").value.trim();if(!title||title.length>80){setStatus("タイトルを1〜80文字で入力してください。");return}const id=crypto.randomUUID();void work(()=>runTransaction(db,async tx=>{const ref=doc(db,"pickingMemos",id);tx.set(ref,{title,createdBy:actor(),createdAt:serverTimestamp(),updatedAt:serverTimestamp(),archived:false,rev:0})})).then(ok=>{if(ok&&live()){$("pickNewTitle").value="";openMemo(id)}})};
+ $("pickBackList").onclick=()=>{if(!busy){stopDetail();listenList()}};
+ function updateMemo(patch){if(!memoReady||!itemsReady||!memo||memo.archived||busy)return;const id=selected,rev=memo.rev;return work(()=>runTransaction(db,async tx=>{const ref=doc(db,"pickingMemos",id),s=await tx.get(ref);if(!s.exists()||s.data().archived||s.data().rev!==rev)throw Error("別のスタッフが更新しました。再確認してください。");tx.update(ref,{...patch,rev:rev+1,updatedAt:serverTimestamp()})}))}
  $("pickTitleSave").onclick=()=>{const title=$("pickTitleEdit").value.trim();if(writable()&&title&&title.length<=80)updateMemo({title})};
- $("pickArchive").onclick=()=>{if(!memo)return;if(!memo.archived&&items.some(i=>i.state!=="done")){setStatus("すべての商品が完了してから整理してください。");return}if(confirm(memo.archived?"作業中へ戻しますか？":"完了メモとして整理しますか？"))updateMemo({archived:!memo.archived})};
+ $("pickArchive").onclick=async()=>{if(!writable())return;if(!confirm("「"+memo.title+"」を削除しますか？ 全スタッフの一覧から消えます。棚下在庫・入出庫履歴は変わりません。"))return;const ok=await updateMemo({archived:true});if(ok&&live()){if(selected){stopDetail();listenList()}setStatus("メモを削除しました。")}};
  window.addEventListener("stock-catalog-ready",()=>{if(live())renderSearch()});
  search.oninput=renderSearch;$("pickSort").onchange=renderItems;$("pickUnfinished").onchange=renderItems;
  for(const b of screen.querySelectorAll("[data-pick-mode]"))b.onclick=()=>{mode=b.dataset.pickMode;window.stopPickingBarcode?.();search.value="";search.inputMode=mode==="name"?"search":"numeric";search.placeholder=mode==="name"?"商品名を入力":"POSを入力";for(const x of screen.querySelectorAll("[data-pick-mode]"))x.classList.toggle("active",x===b);renderSearch();if(mode!=="barcode")search.focus();else $("pickScanStart").click()};
