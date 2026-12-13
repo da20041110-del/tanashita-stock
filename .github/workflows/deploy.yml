@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+  schedule:
+    - cron: '30 12 * * *'
   workflow_dispatch:
 
 permissions:
@@ -47,6 +49,10 @@ jobs:
                   assert check.size == (size,size) and check.format == "PNG"
                   check.verify()
           PY
+
+      - name: Generate current picking catalog
+        continue-on-error: true
+        run: node scripts/build-picking-catalog.mjs
 
       - name: Stamp immutable release identifier
         run: |

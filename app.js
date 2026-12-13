@@ -709,6 +709,7 @@ async function loadProductCatalog(){
   const data=await response.json();
   productCatalog=data&&typeof data==="object"?data:{};
   catalogReady=true;
+  window.dispatchEvent(new Event("stock-catalog-ready"));
   catalogStatus.textContent="商品マスタ "+Object.keys(productCatalog).length.toLocaleString("ja")+"件を読み込みました。";
  }catch(error){catalogStatus.textContent="商品マスタを読み込めません。通信状態を確認してください。"}
 }

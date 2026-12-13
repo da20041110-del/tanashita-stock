@@ -1,12 +1,18 @@
 import * as sdk from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import {groupStock,findProducts,changeItem} from "./picking-core.js?v=pick1";
+import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem} from "./picking-core.js?v=pick2";
 const {collection,doc,query,where,limit,onSnapshot,runTransaction,serverTimestamp}=sdk;
 export function installPickingUi(db){
  const $=id=>document.getElementById(id),screen=$("picking"),status=$("pickStatus");
  const list=$("pickList"),detail=$("pickDetail"),itemsEl=$("pickItems"),results=$("pickResults"),search=$("pickQuery");
  let active=false,authenticated=false,generation=0,selected=null,memo=null,items=[],stock=new Map(),stockReady=false,itemsReady=false,memoReady=false,listReady=false,busy=false,mode="name",unsubs=[],detailUnsubs=[],stockUnsub=null;
  const actor=()=>String(sessionStorage.getItem("tanashitaOperator")||"").trim();
+ let current=new Map(),currentStatus="idle",currentPromise=null;
  const owner=crypto.randomUUID();
+ function loadCurrent(){
+  if(currentPromise)return currentPromise;
+  currentStatus="loading";
+  currentPromise=fetch("./picking-current.json",{cache:"no-store",signal:AbortSignal.timeout(15000)}).then(r=>{if(!r.ok)throw Error("Catalog unavailable");return r.json()}).then(data=>{current=parseCurrentCatalog(data);currentStatus="ready"}).catch(()=>{current=new Map();currentStatus="error"}).finally(()=>{currentPromise=null;if(live())renderSearch()});return currentPromise;
+ }
  const live=()=>active&&authenticated&&!!actor();
  const text=(tag,value,cls)=>{const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;return el};
  const button=(label,fn,disabled=false)=>{const el=text("button",label,"secondary-button");el.type="button";el.disabled=disabled;el.onclick=fn;return el};
@@ -60,10 +66,11 @@ export function installPickingUi(db){
   results.replaceChildren();
   $("pickMatches").textContent="";
   if(!selected||!stockReady||!writable())return;
-  const matches=findProducts(stock,search.value,mode);
+  $("pickCatalogStatus").textContent=mode==="name"?(currentStatus==="ready"?"公式掲載商品＋棚下在庫を検索":"公式掲載リスト"+(currentStatus==="loading"?"確認中":"取得不可")+"。棚下在庫のみ表示中。POS検索も利用できます。"):"13桁のPOSで商品マスタを検索します。";
+  const matches=pickingCandidates({stock,current,lookup:pos=>window.stockCatalogLookup?.(pos),query:search.value,mode});
   $("pickMatches").textContent=search.value.trim()?matches.length+"件":"";
   for(const p of matches.slice(0,50)){
-   const el=button(p.name+" / 在庫 "+p.total+"個",()=>addProduct(p),items.some(i=>i.pos===p.pos)||busy);results.append(el);
+   const el=button(p.name+" / "+(p.total>0?"棚下在庫 "+p.total+"個":"棚下在庫なし"),()=>addProduct(p),items.some(i=>i.pos===p.pos)||busy);results.append(el);
   }
  }
  async function addProduct(p){
@@ -113,11 +120,12 @@ export function installPickingUi(db){
  function updateMemo(patch){if(!memoReady||!itemsReady||!memo||busy)return;const id=selected,rev=memo.rev;void work(()=>runTransaction(db,async tx=>{const ref=doc(db,"pickingMemos",id),s=await tx.get(ref);if(!s.exists()||s.data().rev!==rev)throw Error("別のスタッフが更新しました。再確認してください。");tx.update(ref,{...patch,rev:rev+1,updatedAt:serverTimestamp()})}))}
  $("pickTitleSave").onclick=()=>{const title=$("pickTitleEdit").value.trim();if(writable()&&title&&title.length<=80)updateMemo({title})};
  $("pickArchive").onclick=()=>{if(!memo)return;if(!memo.archived&&items.some(i=>i.state!=="done")){setStatus("すべての商品が完了してから整理してください。");return}if(confirm(memo.archived?"作業中へ戻しますか？":"完了メモとして整理しますか？"))updateMemo({archived:!memo.archived})};
+ window.addEventListener("stock-catalog-ready",()=>{if(live())renderSearch()});
  search.oninput=renderSearch;$("pickSort").onchange=renderItems;$("pickUnfinished").onchange=renderItems;
  for(const b of screen.querySelectorAll("[data-pick-mode]"))b.onclick=()=>{mode=b.dataset.pickMode;window.stopPickingBarcode?.();search.value="";search.inputMode=mode==="name"?"search":"numeric";search.placeholder=mode==="name"?"商品名を入力":"POSを入力";for(const x of screen.querySelectorAll("[data-pick-mode]"))x.classList.toggle("active",x===b);renderSearch();if(mode!=="barcode")search.focus();else $("pickScanStart").click()};
  window.pickingBarcodeResult=code=>{if(!writable())return;mode="barcode";search.value=code;renderSearch()};
  $("pickScanClose").onclick=()=>window.stopPickingBarcode?.();
- window.onPickingScreen=id=>{if(id!=="picking"){stop();return}if(!authenticated||active)return;active=true;generation++;listenList()};
+ window.onPickingScreen=id=>{if(id!=="picking"){stop();return}if(!authenticated||active)return;active=true;generation++;listenList();loadCurrent()};
  window.addEventListener("pagehide",stop);
  window.addEventListener("pageshow",()=>{if(screen.classList.contains("active")&&!active)window.onPickingScreen("picking")});
  return {signIn(){authenticated=true},signOut(){authenticated=false;stop()}};
