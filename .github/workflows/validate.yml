@@ -44,13 +44,15 @@ jobs:
           node --check stock-core.js
           node --check stock-service.js
           node --check stock-ui.js
+          node --check picking-ui.js
+          node --check picking-core.js
           rm auth-check.mjs stock-service-check.mjs
 
       - name: Validate PWA manifest
         run: node -e "JSON.parse(require('node:fs').readFileSync('manifest.webmanifest', 'utf8'))"
 
       - name: Test stock validation and calculations
-        run: node --test tests/stock-core.test.js tests/product-catalog.test.js tests/update-core.test.js tests/admin-core.test.js tests/catalog-import-core.test.js
+        run: node --test tests/stock-core.test.js tests/product-catalog.test.js tests/update-core.test.js tests/admin-core.test.js tests/catalog-import-core.test.js tests/picking-core.test.js
 
       - name: Install isolated test dependencies
         run: npm install --no-audit --no-fund
