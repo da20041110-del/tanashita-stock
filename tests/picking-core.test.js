@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {fold,groupStock,findProducts,itemPatch,parseNeeded,singlePickingCandidate,quantityScrollDelta,pickingQuantityKey} from "../picking-core.js";
+import {fold,groupStock,findProducts,itemPatch,parseNeeded,singlePickingCandidate,quantityScrollDelta,pickingQuantityKey,previewPickingCheck,visiblePickingCheck,pickingCheckAcknowledged} from "../picking-core.js";
 test("positive stock only, sum and shelf order, one-character search",()=>{
  const rows=[{pos:"1100000000001",name:"クッション ピンク",shelfNo:"28",quantity:5},{pos:"1100000000001",name:"クッション ピンク",shelfNo:"12",quantity:3},{pos:"1100000000002",name:"クッション ホワイト",shelfNo:"10",quantity:1},{pos:"1100000000003",name:"マグ",shelfNo:"01",quantity:0}];
  const m=groupStock(rows);
@@ -60,4 +60,21 @@ test("picking search modes use distinct fixed keyboard fields",async()=>{
  assert.ok(ui.includes('search=searchInputs[mode]'));
  assert.ok(ui.includes('document.activeElement.blur()'));
  assert.ok(!ui.includes('search.inputMode='));
+});
+
+test("completion preview responds immediately, preserves newer shared revisions and rolls back on failure",()=>{
+ const item={pos:"1100000000001",state:"todo",owner:"",worker:"",rev:4,needed:2};
+ const p={preview:previewPickingCheck(item,true,"A","device-A"),confirmed:false};
+ assert.equal(visiblePickingCheck(item,p).state,"done");
+ assert.equal(visiblePickingCheck(item,p).rev,5);
+ assert.equal(visiblePickingCheck(item,null).state,"todo");
+ assert.equal(pickingCheckAcknowledged(p.preview,p),false);
+ p.confirmed=true;
+ assert.equal(pickingCheckAcknowledged(item,p),false);
+ assert.equal(pickingCheckAcknowledged(p.preview,p),true);
+ const newer={...item,rev:6};
+ assert.deepEqual(visiblePickingCheck(newer,p),newer);
+ const undo=previewPickingCheck(p.preview,false,"A","device-A");
+ assert.equal(undo.state,"todo");assert.equal(undo.rev,6);
+ assert.throws(()=>previewPickingCheck({...item,state:"working",owner:"other"},true,"A","device-A"));
 });
