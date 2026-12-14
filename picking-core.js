@@ -1,5 +1,12 @@
 // Pure helpers shared with Emulator and unit tests.
 export const fold=s=>String(s??"").normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96)).replace(/\s+/g,"");
+export function nameTerms(value){
+ return String(value??"").normalize("NFKC").trim().split(/\s+/u).map(fold).filter(Boolean);
+}
+function matchesName(name,terms){
+ const normalized=fold(name);
+ return terms.length>0&&terms.every(term=>normalized.includes(term));
+}
 export function groupStock(rows){
  const map=new Map();
  for(const row of rows){
@@ -12,8 +19,8 @@ export function groupStock(rows){
  return map;
 }
 export function findProducts(map,text,mode){
- const q=fold(text);if(!q)return [];
- return [...map.values()].filter(g=>mode==="name"?fold(g.name).includes(q):g.pos.includes(q)).sort((a,b)=>a.name.localeCompare(b.name,"ja"));
+ const q=fold(text),terms=nameTerms(text);if(!q)return [];
+ return [...map.values()].filter(g=>mode==="name"?matchesName(g.name,terms):g.pos.includes(q)).sort((a,b)=>a.name.localeCompare(b.name,"ja"));
 }
 export function itemPatch(item,action,actor,owner,needed){
  const clear={state:"todo",worker:"",owner:""};
@@ -55,10 +62,11 @@ export function pickingCandidates({stock,current,lookup,query,mode}){
   const s=stock.get(q),name=lookup(q)||s?.name;
   return name?[{pos:q,name,places:s?.places||[],total:s?.total||0}]:[];
  }
+ const terms=nameTerms(query);
  const found=new Map();
- for(const g of stock.values())if(fold(g.name).includes(q))found.set(g.pos,g);
+ for(const g of stock.values())if(matchesName(g.name,terms))found.set(g.pos,g);
  for(const [pos,name] of current){
-  if(found.has(pos)||!fold(name).includes(q))continue;
+  if(found.has(pos)||!matchesName(name,terms))continue;
   const s=stock.get(pos);
   found.set(pos,{pos,name,places:s?.places||[],total:s?.total||0});
  }

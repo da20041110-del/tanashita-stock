@@ -26,3 +26,17 @@ test("name search union, stock preference, exact POS for archived product, stale
  assert.equal(search("110","pos").length,0);assert.equal(search("廃盤","name").length,1);
  assert.throws(()=>parseCurrentCatalog({version:1,checkedAt:date,catalogGeneratedAt:date,products:{[posA]:"クッション"}},now+100*3600000));
 });
+
+test("space-separated AND search matches nonadjacent terms in either order for official and stocked products",()=>{
+ const stock=groupStock([{pos:posA,name:"ツイード リボン ポーチ ピンク",quantity:2,shelfNo:"03"},{pos:posD,name:"ツイード バッグ",quantity:1,shelfNo:"09"}]);
+ const current=new Map([[posB,"ツイード フリル ポーチ ホワイト"],[posC,"リボン ポーチ"]]);
+ const search=(query,mode="name")=>pickingCandidates({stock,current,lookup:p=>p===posC?"リボン ポーチ":null,query,mode});
+ for(const query of ["ツイード ポーチ","ポーチ ツイード","  ついーど　ぽーち  ","ﾂｲｰﾄﾞ  ﾎﾟｰﾁ"]){
+  assert.deepEqual(search(query).map(x=>x.pos),[posA,posB]);
+ }
+ assert.deepEqual(search("ツイード ポーチ ピンク").map(x=>x.pos),[posA]);
+ assert.deepEqual(search("ツイード ポーチ バッグ"),[]);
+ assert.deepEqual(search("　 "),[]);
+ assert.deepEqual(search(posC,"pos").map(x=>x.pos),[posC]);
+ assert.deepEqual(search("ツイード ポーチ","barcode"),[]);
+});
