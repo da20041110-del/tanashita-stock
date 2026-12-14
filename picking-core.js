@@ -39,7 +39,10 @@ export async function changeItem(db,sdk,memoId,item,action,actor,owner,needed){
   if(!ms.exists()||ms.data().archived||!is.exists()||is.data().rev!==item.rev)throw Error("他のスタッフが更新しました。最新の表示を確認してください。");
   const old=is.data();
   if(action==="delete"){if(old.state!=="todo")throw Error("未着手の商品だけ削除できます。");tx.delete(ref);return}
-  tx.update(ref,{...itemPatch(old,action,actor,owner,needed),rev:old.rev+1,updatedAt:serverTimestamp()});
+  const patch=itemPatch(old,action,actor,owner,needed);
+  const changed={...old,...patch,rev:old.rev+1};
+  tx.update(ref,{...patch,rev:changed.rev,updatedAt:serverTimestamp()});
+  return changed;
  });
 }
 
@@ -128,4 +131,27 @@ export function visiblePickingCheck(item,pending){
 }
 export function pickingCheckAcknowledged(item,pending){
  return pending?.confirmed===true&&(!item||item.rev>=pending.preview.rev);
+}
+
+/** Transaction completion is enough to unlock the row. Never regress to a
+ * stale listener revision while awaiting the next shared snapshot. */
+export function acceptPickingCommit(items,commits,changed){
+ const current=items.find(i=>i.pos===changed.pos);
+ if(!current||current.rev>=changed.rev)return items;
+ commits.set(changed.pos,changed);
+ return items.map(i=>i.pos===changed.pos?changed:i);
+}
+export function reconcilePickingSnapshot(rows,commits,fromCache=false){
+ const seen=new Set();
+ const result=rows.map(row=>{
+  seen.add(row.pos);
+  const committed=commits.get(row.pos);
+  if(!committed)return row;
+  if(row.rev<committed.rev)return committed;
+  if(!fromCache)commits.delete(row.pos);
+  return row;
+ });
+ // A server snapshot that omits a row may mean another user deleted it.
+ if(!fromCache)for(const pos of commits.keys())if(!seen.has(pos))commits.delete(pos);
+ return result;
 }
