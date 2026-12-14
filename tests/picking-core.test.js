@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {fold,groupStock,findProducts,itemPatch,parseNeeded,singlePickingCandidate,quantityScrollDelta,pickingQuantityKey,previewPickingCheck,visiblePickingCheck,pickingCheckAcknowledged} from "../picking-core.js";
+import {fold,groupStock,findProducts,itemPatch,parseNeeded,singlePickingCandidate,quantityScrollDelta,pickingQuantityKey,previewPickingCheck,visiblePickingCheck,pickingCheckAcknowledged,acceptPickingCommit,reconcilePickingSnapshot} from "../picking-core.js";
 test("positive stock only, sum and shelf order, one-character search",()=>{
  const rows=[{pos:"1100000000001",name:"クッション ピンク",shelfNo:"28",quantity:5},{pos:"1100000000001",name:"クッション ピンク",shelfNo:"12",quantity:3},{pos:"1100000000002",name:"クッション ホワイト",shelfNo:"10",quantity:1},{pos:"1100000000003",name:"マグ",shelfNo:"01",quantity:0}];
  const m=groupStock(rows);
@@ -77,4 +77,23 @@ test("completion preview responds immediately, preserves newer shared revisions 
  const undo=previewPickingCheck(p.preview,false,"A","device-A");
  assert.equal(undo.state,"todo");assert.equal(undo.rev,6);
  assert.throws(()=>previewPickingCheck({...item,state:"working",owner:"other"},true,"A","device-A"));
+});
+
+test("single item unlocks after commit even when listener has not delivered updated revision",()=>{
+ const original={pos:"1100000000001",state:"todo",owner:"",worker:"",rev:0,needed:1};
+ const commits=new Map();
+ const done=previewPickingCheck(original,true,"A","device-A");
+ let rows=acceptPickingCommit([original],commits,done);
+ assert.equal(rows[0].state,"done");
+ rows=reconcilePickingSnapshot([original],commits);
+ assert.equal(rows[0].rev,1);
+ const undo=previewPickingCheck(rows[0],false,"A","device-A");
+ rows=acceptPickingCommit(rows,commits,undo);
+ assert.equal(rows[0].state,"todo");assert.equal(rows[0].rev,2);
+ rows=reconcilePickingSnapshot([done],commits);
+ assert.equal(rows[0].state,"todo");
+ rows=reconcilePickingSnapshot([undo],commits);
+ assert.equal(commits.size,0);
+ const newer={...undo,rev:3,state:"done"};
+ assert.deepEqual(acceptPickingCommit([newer],commits,undo),[newer]);
 });
