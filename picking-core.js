@@ -72,3 +72,25 @@ export function pickingCandidates({stock,current,lookup,query,mode}){
  }
  return [...found.values()].sort((a,b)=>Number(b.total>0)-Number(a.total>0)||a.name.localeCompare(b.name,"ja")||a.pos.localeCompare(b.pos));
 }
+
+export function parseNeeded(value){
+ const s=String(value??"").normalize("NFKC").trim();
+ const n=Number(s);
+ if(!/^\d+$/.test(s)||!Number.isSafeInteger(n)||n<1||n>9999)throw Error("必要個数は1〜9999個で入力してください。");
+ return n;
+}
+export async function addPickingItem(db,sdk,memoId,product,quantity){
+ const needed=parseNeeded(quantity);
+ const pos=product?.pos,name=String(product?.name??"").trim();
+ if(!/^\d{13}$/.test(pos||"")||!name||name.length>120)throw Error("商品情報を確認してください。");
+ const {doc,runTransaction,serverTimestamp}=sdk;
+ return runTransaction(db,async tx=>{
+  const parent=doc(db,"pickingMemos",memoId),ref=doc(db,"pickingMemos",memoId,"items",pos);
+  const [m,i]=await Promise.all([tx.get(parent),tx.get(ref)]);
+  if(!m.exists()||m.data().archived)throw Error("メモが削除されました。");
+  if(i.exists())throw Error("この商品は登録済みです。リストから必要個数を変更してください。");
+  tx.set(ref,{pos,name,needed,state:"todo",worker:"",owner:"",rev:0,updatedAt:serverTimestamp()});
+  tx.update(parent,{rev:m.data().rev+1,updatedAt:serverTimestamp()});
+  return {pos,name,needed,state:"todo",worker:"",owner:"",rev:0};
+ });
+}
