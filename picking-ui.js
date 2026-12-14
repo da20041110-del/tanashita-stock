@@ -1,40 +1,41 @@
 import * as sdk from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem,parseNeeded,addPickingItem,singlePickingCandidate,quantityScrollDelta} from "./picking-core.js?v=pick7";
+import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem,parseNeeded,addPickingItem,singlePickingCandidate,pickingQuantityKey} from "./picking-core.js?v=pick9";
 const {collection,doc,query,where,limit,onSnapshot,runTransaction,serverTimestamp}=sdk;
 export function installPickingUi(db){
  const $=id=>document.getElementById(id),screen=$("picking"),status=$("pickStatus");
- const list=$("pickList"),detail=$("pickDetail"),itemsEl=$("pickItems"),results=$("pickResults"),search=$("pickQuery");
+ const list=$("pickList"),detail=$("pickDetail"),itemsEl=$("pickItems"),results=$("pickResults");
+ const searchInputs={name:$("pickQuery"),pos:$("pickPosQuery"),barcode:$("pickBarcodeQuery")};
+ let search=searchInputs.name;
  let active=false,authenticated=false,generation=0,selected=null,memo=null,items=[],stock=new Map(),stockReady=false,itemsReady=false,memoReady=false,listReady=false,busy=false,mode="name",unsubs=[],detailUnsubs=[],stockUnsub=null;
- let pendingProduct=null,autoTimer=0,autoKey="",suppressedKey="",composing=false,centerTimer=0,centerFrame=0,centerViewport=null,centerListener=null;
+ let pendingProduct=null,autoTimer=0,autoKey="",suppressedKey="",composing=false,replaceQuantity=true;
  const searchKey=()=>mode+"|"+search.value;
  function cancelAuto(){clearTimeout(autoTimer);autoTimer=0;autoKey=""}
- function stopCenter(){
-  clearTimeout(centerTimer);cancelAnimationFrame(centerFrame);
-  if(centerViewport&&centerListener)centerViewport.removeEventListener("resize",centerListener);
-  centerViewport=null;centerListener=null;
+ const addForm=$("pickAddForm"),quantity=$("pickAddQty"),addMessage=$("pickAddMessage"),quantityDialog=$("pickQtyDialog");
+ function clearSelection(){
+  cancelAuto();pendingProduct=null;addForm.hidden=true;quantity.value="1";replaceQuantity=true;addMessage.textContent="";
+  if(quantityDialog.open)quantityDialog.close();
  }
- function centerQuantity(){
-  stopCenter();
-  const product=pendingProduct;
-  const valid=()=>product&&pendingProduct===product&&!addForm.hidden&&live();
-  // Native scrolling handles nested scroll containers before the keyboard opens.
-  if(!valid())return;
-  addForm.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
-  const center=()=>{
-   if(!valid())return;
-   const r=addForm.getBoundingClientRect(),v=window.visualViewport;
-   const delta=quantityScrollDelta(r,{top:v?.offsetTop||0,height:v?.height||window.innerHeight},document.querySelector(".topbar")?.getBoundingClientRect().bottom||0);
-   if(Math.abs(delta)>2)window.scrollBy({top:delta,behavior:"instant"});
-  };
-  const schedule=()=>{cancelAnimationFrame(centerFrame);centerFrame=requestAnimationFrame(center)};
-  centerViewport=window.visualViewport;centerListener=schedule;
-  centerViewport?.addEventListener("resize",centerListener);
-  // Keep adjusting during iOS keyboard animation, then release scroll control.
-  schedule();centerTimer=setTimeout(()=>{center();stopCenter()},1100);
+ function applyQuantityKey(key){
+  if(busy||!pendingProduct||!quantityDialog.open)return;
+  quantity.value=pickingQuantityKey(quantity.value,key,replaceQuantity);
+  replaceQuantity=false;addMessage.textContent="";
  }
- const addForm=$("pickAddForm"),quantity=$("pickAddQty"),addMessage=$("pickAddMessage");
- function clearSelection(){cancelAuto();stopCenter();pendingProduct=null;addForm.hidden=true;quantity.value="1";addMessage.textContent=""}
- function updateMode(){ $("pickScanPanel").hidden=mode!=="barcode";search.inputMode=mode==="name"?"search":"numeric";search.placeholder=mode==="name"?"例：ツイード ポーチ":"POSを入力";for(const x of screen.querySelectorAll("[data-pick-mode]"))x.classList.toggle("active",x.dataset.pickMode===mode); }
+ for(const key of quantityDialog.querySelectorAll("[data-pick-digit]"))key.onclick=()=>applyQuantityKey(key.dataset.pickDigit);
+ quantityDialog.addEventListener("cancel",event=>{event.preventDefault();if(!busy){suppressedKey=searchKey();clearSelection();renderSearch()}});
+ quantityDialog.addEventListener("keydown",event=>{
+  if(event.ctrlKey||event.metaKey||event.altKey)return;
+  if(/^\d$/.test(event.key)||event.key==="Backspace"||event.key==="Delete"){
+   event.preventDefault();applyQuantityKey(event.key==="Backspace"?"backspace":event.key==="Delete"?"clear":event.key);
+  }
+ });
+ function updateMode(){
+  $("pickScanPanel").hidden=mode!=="barcode";
+  for(const [key,input] of Object.entries(searchInputs)){
+   input.parentElement.hidden=key!==mode;
+  }
+  search=searchInputs[mode];
+  for(const x of screen.querySelectorAll("[data-pick-mode]"))x.classList.toggle("active",x.dataset.pickMode===mode);
+ }
  const actor=()=>String(sessionStorage.getItem("tanashitaOperator")||"").trim();
  let current=new Map(),currentStatus="idle",currentPromise=null;
  const owner=crypto.randomUUID();
@@ -97,7 +98,7 @@ export function installPickingUi(db){
   results.replaceChildren();
   $("pickMatches").textContent="";
   const canAdd=!!pendingProduct&&writable()&&stockReady&&items.length<200&&!items.some(i=>i.pos===pendingProduct.pos);
-  $("pickAddSubmit").disabled=!canAdd;quantity.disabled=busy;$("pickAddCancel").disabled=busy;search.disabled=busy;
+  $("pickAddSubmit").disabled=!canAdd;quantity.disabled=busy;for(const key of quantityDialog.querySelectorAll("[data-pick-digit]"))key.disabled=busy;$("pickAddCancel").disabled=busy;for(const input of Object.values(searchInputs))input.disabled=busy;
   for(const b of screen.querySelectorAll("[data-pick-mode]"))b.disabled=busy||(b.dataset.pickMode==="barcode"&&(!writable()||!stockReady));
   if(pendingProduct&&!busy&&items.some(i=>i.pos===pendingProduct.pos))addMessage.textContent="この商品は登録済みです。リストから必要個数を変更してください。";
   if(!selected||!stockReady||!writable()){cancelAuto();return;}
@@ -115,8 +116,9 @@ export function installPickingUi(db){
  function selectForAdd(p){
   if(!writable()||!stockReady||items.length>=200||items.some(i=>i.pos===p.pos))return;
   cancelAuto();pendingProduct=p;$("pickAddName").textContent=p.name;$("pickAddPos").textContent="POS "+p.pos;
-  quantity.value="1";addMessage.textContent="";$("pickAddFeedback").textContent="";addForm.hidden=false;
-  renderSearch();centerQuantity();quantity.focus({preventScroll:true});quantity.select();
+  quantity.value="1";replaceQuantity=true;addMessage.textContent="";$("pickAddFeedback").textContent="";addForm.hidden=false;
+  if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+  renderSearch();if(!quantityDialog.open)quantityDialog.showModal();
  }
  addForm.addEventListener("submit",async event=>{
   event.preventDefault();
@@ -169,9 +171,23 @@ export function installPickingUi(db){
  $("pickTitleSave").onclick=()=>{const title=$("pickTitleEdit").value.trim();if(writable()&&title&&title.length<=80)updateMemo({title})};
  $("pickArchive").onclick=async()=>{if(!writable())return;if(!confirm("「"+memo.title+"」を削除しますか？ 全スタッフの一覧から消えます。棚下在庫・入出庫履歴は変わりません。"))return;const ok=await updateMemo({archived:true});if(ok&&live()){if(selected){stopDetail();listenList()}setStatus("メモを削除しました。")}};
  window.addEventListener("stock-catalog-ready",()=>{if(live())renderSearch()});
- search.oninput=()=>{suppressedKey="";clearSelection();$("pickAddFeedback").textContent="";renderSearch()};
- search.addEventListener("compositionstart",()=>{composing=true;cancelAuto()});search.addEventListener("compositionend",()=>{composing=false;renderSearch()});$("pickSort").onchange=renderItems;$("pickUnfinished").onchange=renderItems;
- for(const b of screen.querySelectorAll("[data-pick-mode]"))b.onclick=()=>{if(busy)return;mode=b.dataset.pickMode;suppressedKey="";composing=false;window.stopPickingBarcode?.();clearSelection();$("pickAddFeedback").textContent="";$("pickScanMessage").textContent="";search.value="";updateMode();renderSearch();if(mode!=="barcode")search.focus();else window.startPickingBarcode?.()};
+ for(const input of [searchInputs.name,searchInputs.pos]){
+  input.addEventListener("input",()=>{if(input!==search)return;suppressedKey="";clearSelection();$("pickAddFeedback").textContent="";renderSearch()});
+  input.addEventListener("compositionstart",()=>{if(input===search){composing=true;cancelAuto()}});
+  input.addEventListener("compositionend",()=>{if(input===search){composing=false;renderSearch()}});
+ }
+ $("pickSort").onchange=renderItems;$("pickUnfinished").onchange=renderItems;
+ for(const b of screen.querySelectorAll("[data-pick-mode]"))b.onclick=()=>{
+  if(busy)return;
+  // iOS retains the keyboard layout while the same input stays focused.
+  // Blur the previous field, reveal a different input with a fixed inputmode,
+  // then focus it synchronously within the tap gesture.
+  if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+  mode=b.dataset.pickMode;suppressedKey="";composing=false;window.stopPickingBarcode?.();clearSelection();
+  $("pickAddFeedback").textContent="";$("pickScanMessage").textContent="";
+  updateMode();search.value="";renderSearch();
+  if(mode!=="barcode")search.focus();else window.startPickingBarcode?.();
+ };
  window.pickingBarcodeResult=code=>{if(!writable()||mode!=="barcode")return;suppressedKey="";clearSelection();search.value=code;renderSearch()};
  updateMode();
  $("pickScanClose").onclick=()=>window.stopPickingBarcode?.();
