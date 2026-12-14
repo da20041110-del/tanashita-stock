@@ -1,21 +1,39 @@
 import * as sdk from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem,parseNeeded,addPickingItem,singlePickingCandidate} from "./picking-core.js?v=pick6";
+import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem,parseNeeded,addPickingItem,singlePickingCandidate,quantityScrollDelta} from "./picking-core.js?v=pick7";
 const {collection,doc,query,where,limit,onSnapshot,runTransaction,serverTimestamp}=sdk;
 export function installPickingUi(db){
  const $=id=>document.getElementById(id),screen=$("picking"),status=$("pickStatus");
  const list=$("pickList"),detail=$("pickDetail"),itemsEl=$("pickItems"),results=$("pickResults"),search=$("pickQuery");
  let active=false,authenticated=false,generation=0,selected=null,memo=null,items=[],stock=new Map(),stockReady=false,itemsReady=false,memoReady=false,listReady=false,busy=false,mode="name",unsubs=[],detailUnsubs=[],stockUnsub=null;
- let pendingProduct=null,autoTimer=0,autoKey="",suppressedKey="",composing=false,centerTimer=0;
+ let pendingProduct=null,autoTimer=0,autoKey="",suppressedKey="",composing=false,centerTimer=0,centerFrame=0,centerViewport=null,centerListener=null;
  const searchKey=()=>mode+"|"+search.value;
  function cancelAuto(){clearTimeout(autoTimer);autoTimer=0;autoKey=""}
+ function stopCenter(){
+  clearTimeout(centerTimer);cancelAnimationFrame(centerFrame);
+  if(centerViewport&&centerListener)centerViewport.removeEventListener("resize",centerListener);
+  centerViewport=null;centerListener=null;
+ }
  function centerQuantity(){
-  clearTimeout(centerTimer);
+  stopCenter();
   const product=pendingProduct;
-  const center=()=>{if(!product||pendingProduct!==product||addForm.hidden||!live())return;const r=addForm.getBoundingClientRect(),v=window.visualViewport,top=Math.max(v?.offsetTop||0,document.querySelector(".topbar")?.getBoundingClientRect().bottom||0),bottom=(v?.offsetTop||0)+(v?.height||window.innerHeight);const shift=r.top+r.height/2-(top+bottom)/2;if(Math.abs(shift)>2)window.scrollBy({top:shift,behavior:"auto"})};
-  requestAnimationFrame(center);centerTimer=setTimeout(center,350);
+  const valid=()=>product&&pendingProduct===product&&!addForm.hidden&&live();
+  // Native scrolling handles nested scroll containers before the keyboard opens.
+  if(!valid())return;
+  addForm.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+  const center=()=>{
+   if(!valid())return;
+   const r=addForm.getBoundingClientRect(),v=window.visualViewport;
+   const delta=quantityScrollDelta(r,{top:v?.offsetTop||0,height:v?.height||window.innerHeight},document.querySelector(".topbar")?.getBoundingClientRect().bottom||0);
+   if(Math.abs(delta)>2)window.scrollBy({top:delta,behavior:"instant"});
+  };
+  const schedule=()=>{cancelAnimationFrame(centerFrame);centerFrame=requestAnimationFrame(center)};
+  centerViewport=window.visualViewport;centerListener=schedule;
+  centerViewport?.addEventListener("resize",centerListener);
+  // Keep adjusting during iOS keyboard animation, then release scroll control.
+  schedule();centerTimer=setTimeout(()=>{center();stopCenter()},1100);
  }
  const addForm=$("pickAddForm"),quantity=$("pickAddQty"),addMessage=$("pickAddMessage");
- function clearSelection(){cancelAuto();clearTimeout(centerTimer);pendingProduct=null;addForm.hidden=true;quantity.value="1";addMessage.textContent=""}
+ function clearSelection(){cancelAuto();stopCenter();pendingProduct=null;addForm.hidden=true;quantity.value="1";addMessage.textContent=""}
  function updateMode(){ $("pickScanPanel").hidden=mode!=="barcode";search.inputMode=mode==="name"?"search":"numeric";search.placeholder=mode==="name"?"例：ツイード ポーチ":"POSを入力";for(const x of screen.querySelectorAll("[data-pick-mode]"))x.classList.toggle("active",x.dataset.pickMode===mode); }
  const actor=()=>String(sessionStorage.getItem("tanashitaOperator")||"").trim();
  let current=new Map(),currentStatus="idle",currentPromise=null;
@@ -98,7 +116,7 @@ export function installPickingUi(db){
   if(!writable()||!stockReady||items.length>=200||items.some(i=>i.pos===p.pos))return;
   cancelAuto();pendingProduct=p;$("pickAddName").textContent=p.name;$("pickAddPos").textContent="POS "+p.pos;
   quantity.value="1";addMessage.textContent="";$("pickAddFeedback").textContent="";addForm.hidden=false;
-  renderSearch();quantity.focus({preventScroll:true});quantity.select();centerQuantity();
+  renderSearch();centerQuantity();quantity.focus({preventScroll:true});quantity.select();
  }
  addForm.addEventListener("submit",async event=>{
   event.preventDefault();
