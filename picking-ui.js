@@ -1,5 +1,5 @@
 import * as sdk from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem,parseNeeded,addPickingItem,singlePickingCandidate,pickingQuantityKey,previewPickingCheck,visiblePickingCheck,pickingCheckAcknowledged} from "./picking-core.js?v=pick10";
+import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem,parseNeeded,addPickingItem,singlePickingCandidate,pickingQuantityKey,previewPickingCheck,visiblePickingCheck,acceptPickingCommit,reconcilePickingSnapshot} from "./picking-core.js?v=pick11";
 const {collection,doc,query,where,limit,onSnapshot,runTransaction,serverTimestamp}=sdk;
 export function installPickingUi(db){
  const $=id=>document.getElementById(id),screen=$("picking"),status=$("pickStatus");
@@ -7,8 +7,8 @@ export function installPickingUi(db){
  const searchInputs={name:$("pickQuery"),pos:$("pickPosQuery"),barcode:$("pickBarcodeQuery")};
  let search=searchInputs.name;
  let active=false,authenticated=false,generation=0,selected=null,memo=null,items=[],stock=new Map(),stockReady=false,itemsReady=false,memoReady=false,listReady=false,busy=false,mode="name",unsubs=[],detailUnsubs=[],stockUnsub=null;
- const checks=new Map(),checkErrors=new Map();
- const hasSavingChecks=()=>[...checks.values()].some(p=>!p.confirmed);
+ const checks=new Map(),checkErrors=new Map(),committedChecks=new Map();
+ const hasSavingChecks=()=>checks.size>0;
  const syncBusy=()=>{window.pickingBusy=busy||hasSavingChecks()};
  let pendingProduct=null,autoTimer=0,autoKey="",suppressedKey="",composing=false,replaceQuantity=true;
  const searchKey=()=>mode+"|"+search.value;
@@ -56,7 +56,7 @@ export function installPickingUi(db){
  const setStatus=s=>status.textContent=s;
  function stopDetail(){
   detailUnsubs.forEach(fn=>fn());detailUnsubs=[];stockUnsub?.();stockUnsub=null;
-  selected=null;memo=null;items=[];checks.clear();checkErrors.clear();syncBusy();stock=new Map();stockReady=false;itemsReady=false;memoReady=false;
+  selected=null;memo=null;items=[];checks.clear();checkErrors.clear();committedChecks.clear();syncBusy();stock=new Map();stockReady=false;itemsReady=false;memoReady=false;
   window.stopPickingBarcode?.();clearSelection();$("pickAddFeedback").textContent="";detail.hidden=true;list.hidden=false;
  }
  function stop(){generation++;active=false;unsubs.forEach(fn=>fn());unsubs=[];stopDetail();listReady=false;results.replaceChildren();itemsEl.replaceChildren();}
@@ -90,7 +90,7 @@ export function installPickingUi(db){
    renderItems();renderSearch();
   },err=>{memoReady=false;fail(err);renderItems();renderSearch()}));
   detailUnsubs.push(onSnapshot(query(collection(db,"pickingMemos",id,"items"),limit(201)),{includeMetadataChanges:true},snap=>{
-   if(!valid())return;itemsReady=!snap.metadata.fromCache&&snap.size<=200;items=snap.docs.map(d=>d.data());if(!snap.metadata.fromCache)for(const [pos,p] of checks){if(pickingCheckAcknowledged(items.find(i=>i.pos===pos),p))checks.delete(pos)}if(snap.size>200)setStatus("商品数が上限を超えています。管理者へ確認してください。");renderItems();renderSearch();
+   if(!valid())return;itemsReady=!snap.metadata.fromCache&&snap.size<=200;items=reconcilePickingSnapshot(snap.docs.map(d=>d.data()),committedChecks,snap.metadata.fromCache);if(snap.size>200)setStatus("商品数が上限を超えています。管理者へ確認してください。");renderItems();renderSearch();
   },err=>{itemsReady=false;fail(err);renderItems();renderSearch()}));
   stockUnsub=onSnapshot(query(collection(db,"stock"),where("quantity",">",0),limit(3001)),{includeMetadataChanges:true},snap=>{
    if(!valid())return;stockReady=!snap.metadata.fromCache&&snap.size<=3000;stock=stockReady?groupStock(snap.docs.map(d=>d.data())):new Map();
@@ -145,13 +145,13 @@ export function installPickingUi(db){
   const i=items.find(row=>row.pos===pos);
   if(!i)return;
   let preview;try{preview=previewPickingCheck(i,checked,actor(),owner)}catch(e){checkErrors.set(pos,e.message);renderItems();return}
-  const id=selected,g=generation,entry={preview,confirmed:false};
+  const id=selected,g=generation,entry={preview};
   checks.set(pos,entry);checkErrors.delete(pos);syncBusy();renderItems();renderSearch();
   try{
-   await changeItem(db,sdk,id,i,checked?"done":"undo",actor(),owner);
+   const committed=await changeItem(db,sdk,id,i,checked?"done":"undo",actor(),owner);
    if(g!==generation||selected!==id||checks.get(pos)!==entry)return;
-   entry.confirmed=true;
-   if(pickingCheckAcknowledged(items.find(row=>row.pos===pos),entry))checks.delete(pos);
+   items=acceptPickingCommit(items,committedChecks,committed);
+   checks.delete(pos);
    if(!checkErrors.size&&!hasSavingChecks())setStatus("保存しました");
   }catch(e){
    if(g!==generation||selected!==id||checks.get(pos)!==entry)return;
