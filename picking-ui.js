@@ -1,10 +1,14 @@
 import * as sdk from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem} from "./picking-core.js?v=pick4";
+import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem,parseNeeded,addPickingItem} from "./picking-core.js?v=pick5";
 const {collection,doc,query,where,limit,onSnapshot,runTransaction,serverTimestamp}=sdk;
 export function installPickingUi(db){
  const $=id=>document.getElementById(id),screen=$("picking"),status=$("pickStatus");
  const list=$("pickList"),detail=$("pickDetail"),itemsEl=$("pickItems"),results=$("pickResults"),search=$("pickQuery");
  let active=false,authenticated=false,generation=0,selected=null,memo=null,items=[],stock=new Map(),stockReady=false,itemsReady=false,memoReady=false,listReady=false,busy=false,mode="name",unsubs=[],detailUnsubs=[],stockUnsub=null;
+ let pendingProduct=null;
+ const addForm=$("pickAddForm"),quantity=$("pickAddQty"),addMessage=$("pickAddMessage");
+ function clearSelection(){pendingProduct=null;addForm.hidden=true;quantity.value="1";addMessage.textContent=""}
+ function updateMode(){ $("pickScanPanel").hidden=mode!=="barcode";search.inputMode=mode==="name"?"search":"numeric";search.placeholder=mode==="name"?"例：ツイード ポーチ":"POSを入力";for(const x of screen.querySelectorAll("[data-pick-mode]"))x.classList.toggle("active",x.dataset.pickMode===mode); }
  const actor=()=>String(sessionStorage.getItem("tanashitaOperator")||"").trim();
  let current=new Map(),currentStatus="idle",currentPromise=null;
  const owner=crypto.randomUUID();
@@ -22,7 +26,7 @@ export function installPickingUi(db){
  function stopDetail(){
   detailUnsubs.forEach(fn=>fn());detailUnsubs=[];stockUnsub?.();stockUnsub=null;
   selected=null;memo=null;items=[];stock=new Map();stockReady=false;itemsReady=false;memoReady=false;
-  window.stopPickingBarcode?.();detail.hidden=true;list.hidden=false;
+  window.stopPickingBarcode?.();clearSelection();$("pickAddFeedback").textContent="";detail.hidden=true;list.hidden=false;
  }
  function stop(){generation++;active=false;unsubs.forEach(fn=>fn());unsubs=[];stopDetail();listReady=false;results.replaceChildren();itemsEl.replaceChildren();}
  async function work(fn){
@@ -45,7 +49,7 @@ export function installPickingUi(db){
   },err=>{listReady=false;fail(err)}));
  }
  function openMemo(id){
-  if(!live()||busy)return;stopDetail();selected=id;list.hidden=true;detail.hidden=false;search.value="";$("pickTitleEdit").value="";$("pickMemoHeading").textContent="読み込み中…";itemsEl.replaceChildren();results.replaceChildren();setStatus("");
+  if(!live()||busy)return;stopDetail();selected=id;list.hidden=true;detail.hidden=false;mode="name";updateMode();search.value="";$("pickTitleEdit").value="";$("pickMemoHeading").textContent="読み込み中…";itemsEl.replaceChildren();results.replaceChildren();setStatus("");
   const g=generation,valid=()=>live()&&g===generation&&selected===id;
   detailUnsubs.push(onSnapshot(doc(db,"pickingMemos",id),{includeMetadataChanges:true},snap=>{
    if(!valid())return;memoReady=!snap.metadata.fromCache&&snap.exists();memo=snap.exists()?snap.data():null;
@@ -66,26 +70,39 @@ export function installPickingUi(db){
  function renderSearch(){
   results.replaceChildren();
   $("pickMatches").textContent="";
+  const canAdd=!!pendingProduct&&writable()&&stockReady&&items.length<200&&!items.some(i=>i.pos===pendingProduct.pos);
+  $("pickAddSubmit").disabled=!canAdd;quantity.disabled=busy;$("pickAddCancel").disabled=busy;search.disabled=busy;
+  for(const b of screen.querySelectorAll("[data-pick-mode]"))b.disabled=busy;
+  if(pendingProduct&&!busy&&items.some(i=>i.pos===pendingProduct.pos))addMessage.textContent="この商品は登録済みです。リストから必要個数を変更してください。";
   if(!selected||!stockReady||!writable())return;
   $("pickCatalogStatus").textContent=mode==="name"?(currentStatus==="ready"?"公式掲載商品＋棚下在庫を検索":"公式掲載リスト"+(currentStatus==="loading"?"確認中":"取得不可")+"。棚下在庫のみ表示中。POS検索も利用できます。"):"13桁のPOSで商品マスタを検索します。";
   const matches=pickingCandidates({stock,current,lookup:pos=>window.stockCatalogLookup?.(pos),query:search.value,mode});
   $("pickMatches").textContent=search.value.trim()?matches.length+"件":"";
   for(const p of matches.slice(0,50)){
-   const el=button(p.name+" / "+(p.total>0?"棚下在庫 "+p.total+"個":"棚下在庫なし"),()=>addProduct(p),items.some(i=>i.pos===p.pos)||busy);results.append(el);
+   const el=button(p.name+" / "+(p.total>0?"棚下在庫 "+p.total+"個":"棚下在庫なし"),()=>selectForAdd(p),items.some(i=>i.pos===p.pos)||busy||items.length>=200);results.append(el);
   }
  }
- async function addProduct(p){
+ function selectForAdd(p){
   if(!writable()||!stockReady||items.length>=200||items.some(i=>i.pos===p.pos))return;
-  const raw=prompt(p.name+" の必要個数","1");if(raw===null)return;const needed=Number(raw);
-  if(!/^[0-9]+$/.test(raw.trim())||!Number.isInteger(needed)||needed<1||needed>9999){setStatus("必要個数は1〜9999個で入力してください。");return}
-  const id=selected;
-  await work(()=>runTransaction(db,async tx=>{
-   const parent=doc(db,"pickingMemos",id),ref=doc(db,"pickingMemos",id,"items",p.pos),[m,i]=await Promise.all([tx.get(parent),tx.get(ref)]);
-   if(!m.exists()||m.data().archived||i.exists())throw Error("他のスタッフが更新しました。最新の表示を確認してください。");
-   tx.set(ref,{pos:p.pos,name:p.name,needed,state:"todo",worker:"",owner:"",rev:0,updatedAt:serverTimestamp()});
-   tx.update(parent,{rev:m.data().rev+1,updatedAt:serverTimestamp()});
-  }));
+  pendingProduct=p;$("pickAddName").textContent=p.name;$("pickAddPos").textContent="POS "+p.pos;
+  quantity.value="1";addMessage.textContent="";$("pickAddFeedback").textContent="";addForm.hidden=false;
+  renderSearch();quantity.focus({preventScroll:true});quantity.select();addForm.scrollIntoView({block:"nearest",behavior:"smooth"});
  }
+ addForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(!pendingProduct||!writable()||!stockReady||items.length>=200)return;
+  const p=pendingProduct,id=selected;let needed;
+  try{needed=parseNeeded(quantity.value)}catch(e){addMessage.textContent=e.message;return}
+  addMessage.textContent="保存中…";
+  const ok=await work(()=>addPickingItem(db,sdk,id,p,needed));
+  if(!live()||selected!==id)return;
+  if(!ok){addMessage.textContent=status.textContent;return}
+  clearSelection();
+  $("pickAddFeedback").textContent=p.name+" × "+needed+"個を追加しました。次の商品を選んでください。";
+  if(mode!=="name")search.value="";
+  renderSearch();renderItems();
+ });
+ $("pickAddCancel").onclick=()=>{clearSelection();renderSearch()};
  function change(i,a,n){if(!writable())return;const id=selected;void work(()=>changeItem(db,sdk,id,i,a,actor(),owner,n))}
  function renderItems(){
   if(!selected)return;
@@ -122,9 +139,10 @@ export function installPickingUi(db){
  $("pickTitleSave").onclick=()=>{const title=$("pickTitleEdit").value.trim();if(writable()&&title&&title.length<=80)updateMemo({title})};
  $("pickArchive").onclick=async()=>{if(!writable())return;if(!confirm("「"+memo.title+"」を削除しますか？ 全スタッフの一覧から消えます。棚下在庫・入出庫履歴は変わりません。"))return;const ok=await updateMemo({archived:true});if(ok&&live()){if(selected){stopDetail();listenList()}setStatus("メモを削除しました。")}};
  window.addEventListener("stock-catalog-ready",()=>{if(live())renderSearch()});
- search.oninput=renderSearch;$("pickSort").onchange=renderItems;$("pickUnfinished").onchange=renderItems;
- for(const b of screen.querySelectorAll("[data-pick-mode]"))b.onclick=()=>{mode=b.dataset.pickMode;window.stopPickingBarcode?.();search.value="";search.inputMode=mode==="name"?"search":"numeric";search.placeholder=mode==="name"?"例：ツイード ポーチ":"POSを入力";for(const x of screen.querySelectorAll("[data-pick-mode]"))x.classList.toggle("active",x===b);renderSearch();if(mode!=="barcode")search.focus();else $("pickScanStart").click()};
- window.pickingBarcodeResult=code=>{if(!writable())return;mode="barcode";search.value=code;renderSearch()};
+ search.oninput=()=>{clearSelection();$("pickAddFeedback").textContent="";renderSearch()};$("pickSort").onchange=renderItems;$("pickUnfinished").onchange=renderItems;
+ for(const b of screen.querySelectorAll("[data-pick-mode]"))b.onclick=()=>{if(busy)return;mode=b.dataset.pickMode;window.stopPickingBarcode?.();clearSelection();$("pickAddFeedback").textContent="";$("pickScanMessage").textContent="";search.value="";updateMode();renderSearch();if(mode!=="barcode")search.focus();else $("pickScanStart").click()};
+ window.pickingBarcodeResult=code=>{if(!writable()||mode!=="barcode")return;clearSelection();search.value=code;renderSearch()};
+ updateMode();
  $("pickScanClose").onclick=()=>window.stopPickingBarcode?.();
  window.onPickingScreen=id=>{if(id!=="picking"){stop();return}if(!authenticated||active)return;active=true;generation++;listenList();loadCurrent()};
  window.addEventListener("pagehide",stop);
