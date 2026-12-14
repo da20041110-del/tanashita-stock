@@ -304,6 +304,20 @@ describe("Shared picking memos",()=>{
   await assertSucceeds(updateDoc(mr(a),{archived:true,rev:3,updatedAt:serverTimestamp()}));
   await assert.rejects(addPickingItem(a,sdk,id,{pos:"1100000000003",name:"商品"},1));
  });
+ it("single product can complete and undo repeatedly using committed revision without another item update",async()=>{
+  const a=testEnv.authenticatedContext(SHARED_UID).firestore(),b=testEnv.authenticatedContext(SHARED_UID).firestore();
+  let current=(await getDoc(ir(a))).data();
+  for(const action of ["done","undo","done","undo"]){
+   const next=await changeItem(a,sdk,id,current,action,"A",ownerA);
+   assert.equal(next.rev,current.rev+1);
+   assert.equal(next.state,action==="done"?"done":"todo");
+   assert.equal((await getDoc(ir(b))).data().state,next.state);
+   current=next;
+  }
+  assert.equal((await getDocs(collection(a,"pickingMemos",id,"items"))).size,1);
+  assert.equal((await getDocs(collection(a,"stock"))).size,0);
+  assert.equal((await getDocs(collection(a,"movements"))).size,0);
+ });
  it("independent completion checks can save concurrently and undo remains shared",async()=>{
   const a=testEnv.authenticatedContext(SHARED_UID).firestore(),b=testEnv.authenticatedContext(SHARED_UID).firestore();
   const second={pos:"1100000000002",name:"別商品"};
