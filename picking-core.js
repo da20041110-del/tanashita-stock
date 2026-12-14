@@ -94,3 +94,9 @@ export async function addPickingItem(db,sdk,memoId,product,quantity){
   return {pos,name,needed,state:"todo",worker:"",owner:"",rev:0};
  });
 }
+
+export function singlePickingCandidate(matches,registered,query,mode){
+ if(!fold(query)||matches.length!==1||registered.some(i=>i.pos===matches[0].pos)||registered.length>=200)return null;
+ if(mode!=="name"&&!/^\d{13}$/.test(fold(query)))return null;
+ return matches[0];
+}
