@@ -304,6 +304,21 @@ describe("Shared picking memos",()=>{
   await assertSucceeds(updateDoc(mr(a),{archived:true,rev:3,updatedAt:serverTimestamp()}));
   await assert.rejects(addPickingItem(a,sdk,id,{pos:"1100000000003",name:"商品"},1));
  });
+ it("independent completion checks can save concurrently and undo remains shared",async()=>{
+  const a=testEnv.authenticatedContext(SHARED_UID).firestore(),b=testEnv.authenticatedContext(SHARED_UID).firestore();
+  const second={pos:"1100000000002",name:"別商品"};
+  await addPickingItem(a,sdk,id,second,2);
+  const r2=doc(a,"pickingMemos",id,"items",second.pos);
+  const firstItem=(await getDoc(ir(a))).data(),secondItem=(await getDoc(r2)).data();
+  await Promise.all([changeItem(a,sdk,id,firstItem,"done","A",ownerA),changeItem(a,sdk,id,secondItem,"done","A",ownerA)]);
+  assert.equal((await getDoc(ir(b))).data().state,"done");
+  assert.equal((await getDoc(doc(b,"pickingMemos",id,"items",second.pos))).data().state,"done");
+  await changeItem(b,sdk,id,(await getDoc(ir(b))).data(),"undo","B",ownerB);
+  assert.equal((await getDoc(ir(a))).data().state,"todo");
+  assert.equal((await getDoc(r2)).data().state,"done");
+  assert.equal((await getDocs(collection(a,"stock"))).size,0);
+  assert.equal((await getDocs(collection(a,"movements"))).size,0);
+ });
  it("shared edits serialize across devices and cannot alter stock",async()=>{
   const a=testEnv.authenticatedContext(SHARED_UID).firestore(),b=testEnv.authenticatedContext(SHARED_UID).firestore();
   await apply(a,op(1));const before=(await getDoc(stock(a))).data().quantity;
