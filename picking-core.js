@@ -107,3 +107,13 @@ export function quantityScrollDelta(form,viewport,headerBottom=0){
  if(!Number.isFinite(top)||!Number.isFinite(bottom)||bottom<=top)return 0;
  return form.top+form.height/2-(top+bottom)/2;
 }
+
+/** Keypad starts at 1; the first digit replaces that default. */
+export function pickingQuantityKey(value,key,replace=false){
+ const s=String(value??"");
+ if(key==="clear")return "";
+ if(key==="backspace")return replace?"":s.slice(0,-1);
+ if(!/^\d$/.test(key))return s;
+ const next=(replace?"":s)+key;
+ return next.replace(/^0+(?=\d)/,"").slice(0,4);
+}
