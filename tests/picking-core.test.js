@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {fold,groupStock,findProducts,itemPatch,parseNeeded} from "../picking-core.js";
+import {fold,groupStock,findProducts,itemPatch,parseNeeded,singlePickingCandidate} from "../picking-core.js";
 test("positive stock only, sum and shelf order, one-character search",()=>{
  const rows=[{pos:"1100000000001",name:"クッション ピンク",shelfNo:"28",quantity:5},{pos:"1100000000001",name:"クッション ピンク",shelfNo:"12",quantity:3},{pos:"1100000000002",name:"クッション ホワイト",shelfNo:"10",quantity:1},{pos:"1100000000003",name:"マグ",shelfNo:"01",quantity:0}];
  const m=groupStock(rows);
@@ -16,4 +16,16 @@ test("claim, complete, release, undo and quantity guard",()=>{
 test("needed accepts full-width numbers and rejects invalid or out-of-range input",()=>{
  assert.equal(parseNeeded("２"),2);assert.equal(parseNeeded(" 12 "),12);assert.equal(parseNeeded(9999),9999);
  for(const value of ["",0,-1,"1.5","1e2","10000","a"])assert.throws(()=>parseNeeded(value));
+});
+
+test("direct quantity entry requires exactly one unregistered candidate and complete POS",()=>{
+ const a={pos:"1100000000001",name:"ポーチ"},b={pos:"1100000000002",name:"ポーチ ピンク"};
+ assert.equal(singlePickingCandidate([a],[],"ポーチ","name"),a);
+ assert.equal(singlePickingCandidate([a,b],[],"ポーチ","name"),null);
+ assert.equal(singlePickingCandidate([a],[a],"ポーチ","name"),null);
+ assert.equal(singlePickingCandidate([a],[],"110","pos"),null);
+ assert.equal(singlePickingCandidate([a],[],a.pos,"pos"),a);
+ assert.equal(singlePickingCandidate([a],[],a.pos,"barcode"),a);
+ assert.equal(singlePickingCandidate([a],[],"　","name"),null);
+ assert.equal(singlePickingCandidate([a],Array.from({length:200},()=>b),"ポーチ","name"),null);
 });
