@@ -646,7 +646,7 @@ async function captureBarcodeFor(kind){
 function createBarcodeScanner(kind,ids,onResult){
  const s={video:document.getElementById(ids.video),camera:document.getElementById(ids.camera),actions:document.getElementById(ids.actions),message:document.getElementById(ids.message),capture:document.getElementById(ids.capture),stream:null,active:false,busy:false,generation:0,onResult};
  barcodeScanners[kind]=s;
- document.getElementById(ids.start).addEventListener("click",()=>startBarcodeScanner(kind));
+ if(ids.start)document.getElementById(ids.start).addEventListener("click",()=>startBarcodeScanner(kind));
  s.capture.addEventListener("click",()=>captureBarcodeFor(kind));
  document.getElementById(ids.clear).addEventListener("click",()=>{s.message.textContent="クリアしました。バーコードを枠内に合わせて再撮影してください。";s.camera.classList.remove("focused")});
  s.camera.addEventListener("click",event=>focusBarcodeCamera(kind,event));
@@ -657,7 +657,8 @@ window.installCorrectionBarcodeScanner=(ids,onResult)=>{
 };
 window.addEventListener("pagehide",()=>stopBarcodeScanner("correction"));
 document.addEventListener("visibilitychange",()=>{if(document.hidden)stopBarcodeScanner("correction")});
-createBarcodeScanner("picking",{start:"pickScanStart",video:"pickScanVideo",camera:"pickScanCamera",actions:"pickScanActions",message:"pickScanMessage",capture:"pickScanCapture",clear:"pickScanClear"},code=>window.pickingBarcodeResult?.(code));
+createBarcodeScanner("picking",{video:"pickScanVideo",camera:"pickScanCamera",actions:"pickScanActions",message:"pickScanMessage",capture:"pickScanCapture",clear:"pickScanClear"},code=>window.pickingBarcodeResult?.(code));
+window.startPickingBarcode=()=>startBarcodeScanner("picking");
 window.stopPickingBarcode=()=>stopBarcodeScanner("picking");
 window.addEventListener("pagehide",window.stopPickingBarcode);
 document.addEventListener("visibilitychange",()=>{if(document.hidden)window.stopPickingBarcode()});
