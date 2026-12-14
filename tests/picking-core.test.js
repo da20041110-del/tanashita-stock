@@ -49,3 +49,15 @@ test("custom quantity keypad replaces default, supports clear and backspace, lim
  assert.equal(parseNeeded(pickingQuantityKey("1","5",true)),5);
  assert.throws(()=>parseNeeded(pickingQuantityKey("1","clear")));
 });
+
+test("picking search modes use distinct fixed keyboard fields",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
+ const ui=readFileSync(new URL("../picking-ui.js",import.meta.url),"utf8");
+ assert.match(html,/<input id="pickQuery" type="text" inputmode="text"/);
+ assert.match(html,/<input id="pickPosQuery" type="text" inputmode="numeric"/);
+ assert.match(html,/<input id="pickBarcodeQuery" type="text" inputmode="none" readonly/);
+ assert.ok(ui.includes('search=searchInputs[mode]'));
+ assert.ok(ui.includes('document.activeElement.blur()'));
+ assert.ok(!ui.includes('search.inputMode='));
+});
