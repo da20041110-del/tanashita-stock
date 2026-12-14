@@ -1,5 +1,5 @@
 import * as sdk from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem} from "./picking-core.js?v=pick3";
+import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem} from "./picking-core.js?v=pick4";
 const {collection,doc,query,where,limit,onSnapshot,runTransaction,serverTimestamp}=sdk;
 export function installPickingUi(db){
  const $=id=>document.getElementById(id),screen=$("picking"),status=$("pickStatus");
@@ -123,7 +123,7 @@ export function installPickingUi(db){
  $("pickArchive").onclick=async()=>{if(!writable())return;if(!confirm("「"+memo.title+"」を削除しますか？ 全スタッフの一覧から消えます。棚下在庫・入出庫履歴は変わりません。"))return;const ok=await updateMemo({archived:true});if(ok&&live()){if(selected){stopDetail();listenList()}setStatus("メモを削除しました。")}};
  window.addEventListener("stock-catalog-ready",()=>{if(live())renderSearch()});
  search.oninput=renderSearch;$("pickSort").onchange=renderItems;$("pickUnfinished").onchange=renderItems;
- for(const b of screen.querySelectorAll("[data-pick-mode]"))b.onclick=()=>{mode=b.dataset.pickMode;window.stopPickingBarcode?.();search.value="";search.inputMode=mode==="name"?"search":"numeric";search.placeholder=mode==="name"?"商品名を入力":"POSを入力";for(const x of screen.querySelectorAll("[data-pick-mode]"))x.classList.toggle("active",x===b);renderSearch();if(mode!=="barcode")search.focus();else $("pickScanStart").click()};
+ for(const b of screen.querySelectorAll("[data-pick-mode]"))b.onclick=()=>{mode=b.dataset.pickMode;window.stopPickingBarcode?.();search.value="";search.inputMode=mode==="name"?"search":"numeric";search.placeholder=mode==="name"?"例：ツイード ポーチ":"POSを入力";for(const x of screen.querySelectorAll("[data-pick-mode]"))x.classList.toggle("active",x===b);renderSearch();if(mode!=="barcode")search.focus();else $("pickScanStart").click()};
  window.pickingBarcodeResult=code=>{if(!writable())return;mode="barcode";search.value=code;renderSearch()};
  $("pickScanClose").onclick=()=>window.stopPickingBarcode?.();
  window.onPickingScreen=id=>{if(id!=="picking"){stop();return}if(!authenticated||active)return;active=true;generation++;listenList();loadCurrent()};
