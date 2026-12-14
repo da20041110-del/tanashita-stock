@@ -152,6 +152,7 @@ export function installPickingUi(db){
    if(g!==generation||selected!==id||checks.get(pos)!==entry)return;
    entry.confirmed=true;
    if(pickingCheckAcknowledged(items.find(row=>row.pos===pos),entry))checks.delete(pos);
+   if(!checkErrors.size&&!hasSavingChecks())setStatus("保存しました");
   }catch(e){
    if(g!==generation||selected!==id||checks.get(pos)!==entry)return;
    checks.delete(pos);
@@ -182,9 +183,9 @@ export function installPickingUi(db){
    const pending=checks.get(i.pos),g=stock.get(i.pos),error=checkErrors.get(i.pos)||"";
    const disabled=!checkEnabled||!!pending||(i.state==="working"&&i.owner!==owner);
    const rowEnabled=enabled&&!pending;
-   const signature=JSON.stringify([i,g,stockReady,disabled,rowEnabled,!!pending,error]);
+   const signature=JSON.stringify([i,g,stockReady,disabled,!!pending,error]);
    const existing=oldCards.get(i.pos);
-   if(existing?.dataset.signature===signature){wanted.push(existing);continue}
+   if(existing?.dataset.signature===signature){for(const b of existing.querySelectorAll("button"))b.disabled=!rowEnabled;wanted.push(existing);continue}
    const card=text("div","","stock-row pick-item"),label=text("label","","pick-check pick-item-check"),cb=document.createElement("input");
    card.dataset.pos=i.pos;card.dataset.signature=signature;card.classList.toggle("pick-done",i.state==="done");
    cb.type="checkbox";cb.checked=i.state==="done";cb.disabled=disabled;cb.onchange=()=>void toggleCheck(i.pos,cb.checked);
