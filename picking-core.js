@@ -117,3 +117,15 @@ export function pickingQuantityKey(value,key,replace=false){
  const next=(replace?"":s)+key;
  return next.replace(/^0+(?=\d)/,"").slice(0,4);
 }
+
+/** A check is immediately previewed locally, but only server confirmation commits it. */
+export function previewPickingCheck(item,checked,actor,owner){
+ const patch=itemPatch(item,checked?"done":"undo",actor,owner);
+ return {...item,...patch,rev:item.rev+1};
+}
+export function visiblePickingCheck(item,pending){
+ return pending&&item.rev<pending.preview.rev?{...item,...pending.preview}:item;
+}
+export function pickingCheckAcknowledged(item,pending){
+ return pending?.confirmed===true&&(!item||item.rev>=pending.preview.rev);
+}
