@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {fold,groupStock,findProducts,itemPatch,parseNeeded,singlePickingCandidate} from "../picking-core.js";
+import {fold,groupStock,findProducts,itemPatch,parseNeeded,singlePickingCandidate,quantityScrollDelta} from "../picking-core.js";
 test("positive stock only, sum and shelf order, one-character search",()=>{
  const rows=[{pos:"1100000000001",name:"クッション ピンク",shelfNo:"28",quantity:5},{pos:"1100000000001",name:"クッション ピンク",shelfNo:"12",quantity:3},{pos:"1100000000002",name:"クッション ホワイト",shelfNo:"10",quantity:1},{pos:"1100000000003",name:"マグ",shelfNo:"01",quantity:0}];
  const m=groupStock(rows);
@@ -28,4 +28,11 @@ test("direct quantity entry requires exactly one unregistered candidate and comp
  assert.equal(singlePickingCandidate([a],[],a.pos,"barcode"),a);
  assert.equal(singlePickingCandidate([a],[],"　","name"),null);
  assert.equal(singlePickingCandidate([a],Array.from({length:200},()=>b),"ポーチ","name"),null);
+});
+
+test("quantity scroll centers form above keyboard and below sticky header",()=>{
+ assert.equal(quantityScrollDelta({top:600,height:180},{top:0,height:800},60),260);
+ assert.equal(quantityScrollDelta({top:600,height:180},{top:0,height:400},60),460);
+ assert.equal(quantityScrollDelta({top:300,height:160},{top:100,height:400},60),80);
+ assert.equal(quantityScrollDelta({top:100,height:100},{top:0,height:100},120),0);
 });

@@ -100,3 +100,10 @@ export function singlePickingCandidate(matches,registered,query,mode){
  if(mode!=="name"&&!/^\d{13}$/.test(fold(query)))return null;
  return matches[0];
 }
+
+/** Position the quantity form in the visible area, not behind the keyboard or header. */
+export function quantityScrollDelta(form,viewport,headerBottom=0){
+ const top=Math.max(viewport.top,headerBottom),bottom=viewport.top+viewport.height;
+ if(!Number.isFinite(top)||!Number.isFinite(bottom)||bottom<=top)return 0;
+ return form.top+form.height/2-(top+bottom)/2;
+}
