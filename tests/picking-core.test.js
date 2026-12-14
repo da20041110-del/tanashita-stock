@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {fold,groupStock,findProducts,itemPatch,parseNeeded,singlePickingCandidate,quantityScrollDelta} from "../picking-core.js";
+import {fold,groupStock,findProducts,itemPatch,parseNeeded,singlePickingCandidate,quantityScrollDelta,pickingQuantityKey} from "../picking-core.js";
 test("positive stock only, sum and shelf order, one-character search",()=>{
  const rows=[{pos:"1100000000001",name:"クッション ピンク",shelfNo:"28",quantity:5},{pos:"1100000000001",name:"クッション ピンク",shelfNo:"12",quantity:3},{pos:"1100000000002",name:"クッション ホワイト",shelfNo:"10",quantity:1},{pos:"1100000000003",name:"マグ",shelfNo:"01",quantity:0}];
  const m=groupStock(rows);
@@ -35,4 +35,17 @@ test("quantity scroll centers form above keyboard and below sticky header",()=>{
  assert.equal(quantityScrollDelta({top:600,height:180},{top:0,height:400},60),460);
  assert.equal(quantityScrollDelta({top:300,height:160},{top:100,height:400},60),80);
  assert.equal(quantityScrollDelta({top:100,height:100},{top:0,height:100},120),0);
+});
+
+test("custom quantity keypad replaces default, supports clear and backspace, limits to four digits",()=>{
+ assert.equal(pickingQuantityKey("1","3",true),"3");
+ assert.equal(pickingQuantityKey("3","2"),"32");
+ assert.equal(pickingQuantityKey("32","backspace"),"3");
+ assert.equal(pickingQuantityKey("1","backspace",true),"");
+ assert.equal(pickingQuantityKey("32","clear"),"");
+ assert.equal(pickingQuantityKey("0","4"),"4");
+ assert.equal(pickingQuantityKey("9999","9"),"9999");
+ assert.equal(pickingQuantityKey("12","x"),"12");
+ assert.equal(parseNeeded(pickingQuantityKey("1","5",true)),5);
+ assert.throws(()=>parseNeeded(pickingQuantityKey("1","clear")));
 });
