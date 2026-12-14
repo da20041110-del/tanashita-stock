@@ -278,7 +278,7 @@ describe("Administrator inventory correction",()=>{
  });
 });
 
-import {changeItem} from "../picking-core.js";
+import {changeItem,addPickingItem} from "../picking-core.js";
 
 describe("Shared picking memos",()=>{
  const id="test-picking-memo-01",ownerA="test-device-owner-A",ownerB="test-device-owner-B";
@@ -286,6 +286,24 @@ describe("Shared picking memos",()=>{
  const memo=()=>({title:"品出し",createdBy:"担当A",createdAt:serverTimestamp(),updatedAt:serverTimestamp(),archived:false,rev:0});
  const item=()=>({pos:POS,name:"テスト商品",needed:3,state:"todo",worker:"",owner:"",rev:0,updatedAt:serverTimestamp()});
  beforeEach(async()=>{const db=testEnv.authenticatedContext(SHARED_UID).firestore();await setDoc(mr(db),memo());await setDoc(ir(db),item())});
+ it("actual add transaction appends multiple products with no stock or product records and preserves previous items",async()=>{
+  const a=testEnv.authenticatedContext(SHARED_UID).firestore(),b=testEnv.authenticatedContext(SHARED_UID).firestore();
+  const first={pos:"1100000000001",name:"ツイード ポーチ"},second={pos:"1100000000002",name:"リボン バッグ"};
+  await assertSucceeds(addPickingItem(a,sdk,id,first,"２"));
+  await assertSucceeds(addPickingItem(a,sdk,id,second,3));
+  const all=await getDocs(collection(b,"pickingMemos",id,"items"));
+  assert.equal(all.size,3);
+  assert.equal((await getDoc(doc(b,"pickingMemos",id,"items",first.pos))).data().needed,2);
+  assert.equal((await getDoc(doc(b,"pickingMemos",id,"items",second.pos))).data().needed,3);
+  assert.equal((await getDoc(mr(b))).data().rev,2);
+  await assert.rejects(addPickingItem(b,sdk,id,first,9));
+  await assert.rejects(addPickingItem(a,sdk,id,{pos:"1100000000003",name:"商品"},0));
+  assert.equal((await getDocs(collection(b,"pickingMemos",id,"items"))).size,3);
+  assert.equal((await getDocs(collection(b,"stock"))).size,0);
+  assert.equal((await getDocs(collection(b,"movements"))).size,0);
+  await assertSucceeds(updateDoc(mr(a),{archived:true,rev:3,updatedAt:serverTimestamp()}));
+  await assert.rejects(addPickingItem(a,sdk,id,{pos:"1100000000003",name:"商品"},1));
+ });
  it("shared edits serialize across devices and cannot alter stock",async()=>{
   const a=testEnv.authenticatedContext(SHARED_UID).firestore(),b=testEnv.authenticatedContext(SHARED_UID).firestore();
   await apply(a,op(1));const before=(await getDoc(stock(a))).data().quantity;
