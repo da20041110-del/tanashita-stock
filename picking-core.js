@@ -57,24 +57,46 @@ export function parseCurrentCatalog(data,now=Date.now()){
  if(!map.size)throw Error("Empty catalog");
  return map;
 }
+// Search within the sign, so unrelated prices and prose do not dilute a name match.
+const popVariant=/\s+(?:ピンク|ブルー|ホワイト|ブラック|グレー|グリーン|ベージュ|イエロー|レッド|アイボリー|ネイビー|パープル|ブラウン|pink|blue|white|black|gray|green|beige|red|navy|[sml]|xl)$/iu;
+function popText(value){
+ return fold(value).replace(/[^\p{L}\p{N}ー]/gu,"");
+}
+function almostContains(text,name){
+ // With one substitution, insertion or deletion, one of the two halves is exact.
+ const middle=Math.floor(name.length/2);
+ for(const [anchor,offset] of [[name.slice(0,middle),0],[name.slice(middle),middle]]){
+  for(let at=text.indexOf(anchor);at>=0;at=text.indexOf(anchor,at+1)){
+   for(let start=Math.max(0,at-offset-1);start<=at-offset+1;start++){
+    let i=0;
+    while(i<name.length&&name[i]===text[start+i])i++;
+    if(i===name.length)return true;
+    const rest=name.slice(i+1);
+    if(text.startsWith(rest,start+i)||text.startsWith(rest,start+i+1)||text.startsWith(name.slice(i),start+i+1))return true;
+   }
+  }
+ }
+ return false;
+}
 export function pickingCandidates({stock,current,lookup,query,mode}){
  const q=fold(query);
  if(!q)return [];
  if(mode==="pop"){
+  const lines=String(query).slice(0,800).normalize("NFKC").replace(/(?:[¥￥]\s*[\d,]+|[\d,]+\s*円|税込|税抜|\bSALE\b)/gi," ").split(/\n/).map(popText).filter(Boolean);
+  const text=lines.join("");
+  if(!text)return [];
   const names=new Map(current);
   for(const [pos,row] of stock)if(!names.has(pos))names.set(pos,row.name);
   const matches=[];
   for(const [pos,name] of names){
-   const normalized=fold(name),size=Math.min(q.length,normalized.length);
-   if(size<2)continue;
+   const full=popText(name),base=popText(name.replace(popVariant,""));
+   if(base.length<2||/^\d+$/.test(base))continue;
    let score=0;
-   if(normalized.includes(q)||q.includes(normalized))score=1+size/Math.max(q.length,normalized.length);
-   else{
-    const pairs=new Set(Array.from({length:q.length-1},(_,i)=>q.slice(i,i+2)));
-    const hits=[...pairs].filter(pair=>normalized.includes(pair)).length;
-    if(hits>=2)score=hits/pairs.size;
-   }
-   if(score>=0.55){const row=stock.get(pos);matches.push({pos,name,score,total:row?.total||0,places:row?.places||[]})}
+   if(text.includes(full))score=100+Math.min(20,full.length);
+   else if(base.length>=3&&text.includes(base))score=80+Math.min(18,base.length);
+   else if(base.length>=5&&!/\d/.test(base)&&almostContains(text,base))score=60;
+   else if(lines.some(line=>line.length>=3&&line.length>=base.length*.65&&base.includes(line)))score=55;
+   if(score){const row=stock.get(pos);matches.push({pos,name,score,total:row?.total||0,places:row?.places||[]})}
   }
   return matches.sort((a,b)=>b.score-a.score||b.total-a.total||a.pos.localeCompare(b.pos));
  }
