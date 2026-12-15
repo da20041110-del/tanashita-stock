@@ -286,6 +286,16 @@ describe("Shared picking memos",()=>{
  const memo=()=>({title:"品出し",createdBy:"担当A",createdAt:serverTimestamp(),updatedAt:serverTimestamp(),archived:false,rev:0});
  const item=()=>({pos:POS,name:"テスト商品",needed:3,state:"todo",worker:"",owner:"",rev:0,updatedAt:serverTimestamp()});
  beforeEach(async()=>{const db=testEnv.authenticatedContext(SHARED_UID).firestore();await setDoc(mr(db),memo());await setDoc(ir(db),item())});
+ it("preserves optional locations across shared reads and legacy title updates",async()=>{
+  const a=testEnv.authenticatedContext(SHARED_UID).firestore(),b=testEnv.authenticatedContext(SHARED_UID).firestore();
+  const ref=doc(a,"pickingMemos","test-location-memo"),location="売場<&>　".repeat(70);
+  await assertSucceeds(setDoc(ref,{...memo(),pickingLocation:location}));
+  await assertSucceeds(updateDoc(ref,{title:"変更後",updatedAt:serverTimestamp(),rev:1}));
+  assert.equal((await getDoc(doc(b,"pickingMemos",ref.id))).data().pickingLocation,location);
+  await assertSucceeds(updateDoc(mr(a),{title:"旧メモ",updatedAt:serverTimestamp(),rev:1}));
+  assert.equal((await getDoc(mr(b))).data().pickingLocation,undefined);
+  for(const value of [42,"場".repeat(501)])await assertFails(updateDoc(ref,{pickingLocation:value,updatedAt:serverTimestamp(),rev:2}));
+ });
  it("actual add transaction appends multiple products with no stock or product records and preserves previous items",async()=>{
   const a=testEnv.authenticatedContext(SHARED_UID).firestore(),b=testEnv.authenticatedContext(SHARED_UID).firestore();
   const first={pos:"1100000000001",name:"ツイード ポーチ"},second={pos:"1100000000002",name:"リボン バッグ"};

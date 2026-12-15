@@ -139,7 +139,8 @@ service cloud.firestore {
     }
     function validMemo(d) {
       return d.keys().hasAll(['title','createdBy','createdAt','updatedAt','archived','rev'])
-        && d.keys().hasOnly(['title','createdBy','createdAt','updatedAt','archived','rev'])
+        && d.keys().hasOnly(['title','createdBy','createdAt','updatedAt','archived','rev','pickingLocation'])
+        && (!('pickingLocation' in d) || memoText(d.pickingLocation,500))
         && memoText(d.title,80) && memoText(d.createdBy,30)
         && d.createdAt is timestamp && d.updatedAt == request.time
         && d.archived is bool && d.rev is int && d.rev >= 0;
