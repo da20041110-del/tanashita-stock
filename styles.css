@@ -175,7 +175,14 @@
 
 #pickSearchBlock .search-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 [data-pick-mode="pop"]{font-weight:750;border:2px solid #76563f}
-.pop-frame{aspect-ratio:3/1;border:3px solid #76563f;background:#272522;overflow:hidden}
+.pop-frame{aspect-ratio:4/3;border:3px solid #76563f;background:#272522;overflow:hidden}
 .pop-frame video{display:block;width:100%;height:100%;object-fit:cover}
 
 .pop-frame{position:relative}.pop-frame video{position:absolute;inset:0;object-position:center}
+
+#popGuide{position:absolute;left:8%;right:8%;top:40%;bottom:40%;border:2px solid white;border-radius:5px;box-shadow:0 0 0 1px #503b2d,0 0 0 100vmax #19130f45;pointer-events:none}
+
+#popPanel .pop-frame{max-height:42svh;margin-inline:auto}
+#popCapture{width:100%;min-height:52px;margin:8px 0 max(8px,env(safe-area-inset-bottom));border-radius:12px;background:#76563f;color:white;font-size:18px;font-weight:700}
+#popCapture:disabled{opacity:.6}
+#popText{display:block;width:100%;font:inherit;font-size:16px;resize:vertical}

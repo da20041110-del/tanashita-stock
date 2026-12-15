@@ -1,5 +1,5 @@
 import * as sdk from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem,parseNeeded,addPickingItem,singlePickingCandidate,pickingQuantityKey,previewPickingCheck,visiblePickingCheck,acceptPickingCommit,reconcilePickingSnapshot} from "./picking-core.js?v=pick11";
+import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem,parseNeeded,addPickingItem,singlePickingCandidate,pickingQuantityKey,previewPickingCheck,visiblePickingCheck,acceptPickingCommit,reconcilePickingSnapshot} from "./picking-core.js?v=pick13";
 const {collection,doc,query,where,limit,onSnapshot,runTransaction,serverTimestamp}=sdk;
 export function installPickingUi(db){
  const $=id=>document.getElementById(id),screen=$("picking"),status=$("pickStatus");
@@ -40,30 +40,42 @@ export function installPickingUi(db){
  function cancelPop(){
   popSession++;releaseCamera();worker?.terminate();worker=null;message.textContent="";
  }
+ function positionShutter(){
+  if(mode!=="pop"||capture.hidden)return;
+  const top=capture.getBoundingClientRect().top;
+  window.scrollBy({top:top-window.innerHeight*.68,behavior:"instant"});
+ }
+ window.addEventListener("resize",()=>{if(!capture.hidden)requestAnimationFrame(positionShutter)});
  async function startPop(){
   const id=popSession;
-  message.textContent="文字の両端が枠に収まるように合わせてください。";$("popRetry").hidden=true;
+  video.parentElement.hidden=false;capture.hidden=false;capture.disabled=true;positionShutter();
+  message.textContent="少し離れて、明るい場所で中央の枠に商品名を合わせてください。枠いっぱいに写す必要はありません。";$("popRetry").hidden=true;
   try{
    const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});
    if(id!==popSession){media.getTracks().forEach(track=>track.stop());return}
    stream=media;video.srcObject=media;video.parentElement.hidden=false;
-   await video.play();if(id===popSession)capture.hidden=false;
+   await video.play();if(id===popSession){capture.disabled=false;positionShutter()}
   }catch{if(id===popSession){releaseCamera();$("popRetry").hidden=false;message.textContent="カメラを利用できません。商品名を入力して検索できます。"}}
  }
- async function recognize(canvas,singleLine=false){
+ let initializingWorker=Promise.resolve();
+ async function recognize(canvas){
   const id=popSession;releaseCamera();$("popRetry").hidden=false;search.value="";renderSearch();message.textContent="商品名を読み取り中…";
   try{
    const {default:ocr}=await import("./vendor/pop/tesseract.esm.min.js");
    if(id!==popSession)return;
    const base=new URL("./vendor/pop/",document.baseURI).href;
-   const instance=await ocr.createWorker(["jpn","eng"],1,{workerPath:base+"worker.min.js",corePath:base+"tesseract-core-lstm.wasm.js",langPath:base,workerBlobURL:false,cacheMethod:"none"});
+   await initializingWorker;
+   if(id!==popSession)return;
+   const loading=ocr.createWorker(["jpn","eng"],1,{workerPath:base+"worker.min.js",corePath:base+"tesseract-core-lstm.wasm.js",langPath:base,workerBlobURL:false,cacheMethod:"none"});
+   initializingWorker=loading.then(()=>{},()=>{});
+   const instance=await loading;
    if(id!==popSession){instance.terminate();return}
    worker=instance;
-   if(singleLine)await instance.setParameters({tessedit_pageseg_mode:"7"});
+   await instance.setParameters({tessedit_pageseg_mode:"6"});
    if(id!==popSession)return;
    const {data}=await instance.recognize(canvas);
    if(id!==popSession)return;
-   search.value=data.text.replace(/(?:税込|税抜|sale|特価|[￥¥]\s*[\d,]+|[\d,]+\s*円)/gi," ").trim();
+   search.value=data.text.slice(0,800).trim();
    renderSearch();message.textContent=results.childElementCount?"商品名を確認し、候補を選んでください。":"候補が見つかりません。撮り直すか商品名を修正してください。";
   }catch{if(id===popSession)message.textContent="読み取れませんでした。商品名を入力してください。"}
   finally{canvas.width=canvas.height=0;if(id===popSession){worker?.terminate();worker=null}}
@@ -71,10 +83,17 @@ export function installPickingUi(db){
  capture.onclick=()=>{
   const box=video.getBoundingClientRect();
   if(!video.videoWidth||!video.videoHeight||!box.width||!box.height)return;
-  // Invert the centered object-fit:cover transform at shutter time.
+  // Map the visible guide back through the centered object-fit:cover transform.
+  const guide=$("popGuide").getBoundingClientRect();
   const cover=Math.max(box.width/video.videoWidth,box.height/video.videoHeight);
-  const w=box.width/cover,h=box.height/cover;
-  const scale=Math.min(2,1600/w,850/h);
+  const originX=(video.videoWidth-box.width/cover)/2;
+  const originY=(video.videoHeight-box.height/cover)/2;
+  const x=Math.max(0,originX+(guide.left-box.left)/cover);
+  const y=Math.max(0,originY+(guide.top-box.top)/cover);
+  const w=Math.min(video.videoWidth-x,guide.width/cover);
+  const h=Math.min(video.videoHeight-y,guide.height/cover);
+  if(w<=0||h<=0)return;
+  const scale=Math.min(3,1600/w,850/h);
   const width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale));
   const pad=12,canvas=document.createElement("canvas");
   canvas.width=width+2*pad;canvas.height=height+2*pad;
@@ -83,8 +102,8 @@ export function installPickingUi(db){
   ctx.imageSmoothingQuality="high";
   // Browsers without Canvas filters still get the bounded, padded crop.
   ctx.filter="grayscale(1) contrast(1.15)";
-  ctx.drawImage(video,(video.videoWidth-w)/2,(video.videoHeight-h)/2,w,h,pad,pad,width,height);
-  void recognize(canvas,true);
+  ctx.drawImage(video,x,y,w,h,pad,pad,width,height);
+  void recognize(canvas);
  };
  $("popRetry").onclick=()=>screen.querySelector('[data-pick-mode="pop"]').click();
  $("popCancel").onclick=()=>screen.querySelector('[data-pick-mode="name"]').click();
