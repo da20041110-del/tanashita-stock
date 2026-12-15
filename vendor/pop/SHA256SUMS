@@ -1,0 +1,5 @@
+775a35df6f2ae100e02609443e6bd5cafcd07983dd6175454ca4a432a7730687  vendor/pop/tesseract-core-lstm.wasm.js
+da6267cfe5036ae718a59eece3b5744a4655b0b8faa9f16259362b783d74c9bb  vendor/pop/tesseract.esm.min.js
+38645599043239c0eb6db08a6504a92dcdc292200535f3e9339cd77c4443b842  vendor/pop/worker.min.js
+45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91  vendor/pop/eng.traineddata.gz
+2b63ebfbf1484de4a08ce53b29ef98a1c17658a93cbd38acb665d7d316d0be88  vendor/pop/jpn.traineddata.gz

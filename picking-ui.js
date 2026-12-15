@@ -4,7 +4,7 @@ const {collection,doc,query,where,limit,onSnapshot,runTransaction,serverTimestam
 export function installPickingUi(db){
  const $=id=>document.getElementById(id),screen=$("picking"),status=$("pickStatus");
  const list=$("pickList"),detail=$("pickDetail"),itemsEl=$("pickItems"),results=$("pickResults");
- const searchInputs={name:$("pickQuery"),pos:$("pickPosQuery"),barcode:$("pickBarcodeQuery")};
+ const searchInputs={pop:$("popText"),name:$("pickQuery"),pos:$("pickPosQuery"),barcode:$("pickBarcodeQuery")};
  let search=searchInputs.name;
  let active=false,authenticated=false,generation=0,selected=null,memo=null,items=[],stock=new Map(),stockReady=false,itemsReady=false,memoReady=false,listReady=false,busy=false,mode="name",unsubs=[],detailUnsubs=[],stockUnsub=null;
  const checks=new Map(),checkErrors=new Map(),committedChecks=new Map();
@@ -31,7 +31,66 @@ export function installPickingUi(db){
    event.preventDefault();applyQuantityKey(event.key==="Backspace"?"backspace":event.key==="Delete"?"clear":event.key);
   }
  });
+ let popSession=0,stream=null,worker=null;
+ const video=$("popVideo"),capture=$("popCapture"),message=$("popStatus");
+ function releaseCamera(){
+  stream?.getTracks().forEach(track=>track.stop());stream=null;video.srcObject=null;
+  video.parentElement.hidden=true;capture.hidden=true;
+ }
+ function cancelPop(){
+  popSession++;releaseCamera();worker?.terminate();worker=null;message.textContent="";
+ }
+ async function startPop(){
+  const id=popSession;
+  message.textContent="文字の両端が枠に収まるように合わせてください。";$("popRetry").hidden=true;
+  try{
+   const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});
+   if(id!==popSession){media.getTracks().forEach(track=>track.stop());return}
+   stream=media;video.srcObject=media;video.parentElement.hidden=false;
+   await video.play();if(id===popSession)capture.hidden=false;
+  }catch{if(id===popSession){releaseCamera();$("popRetry").hidden=false;message.textContent="カメラを利用できません。商品名を入力して検索できます。"}}
+ }
+ async function recognize(canvas,singleLine=false){
+  const id=popSession;releaseCamera();$("popRetry").hidden=false;search.value="";renderSearch();message.textContent="商品名を読み取り中…";
+  try{
+   const {default:ocr}=await import("./vendor/pop/tesseract.esm.min.js");
+   if(id!==popSession)return;
+   const base=new URL("./vendor/pop/",document.baseURI).href;
+   const instance=await ocr.createWorker(["jpn","eng"],1,{workerPath:base+"worker.min.js",corePath:base+"tesseract-core-lstm.wasm.js",langPath:base,workerBlobURL:false,cacheMethod:"none"});
+   if(id!==popSession){instance.terminate();return}
+   worker=instance;
+   if(singleLine)await instance.setParameters({tessedit_pageseg_mode:"7"});
+   if(id!==popSession)return;
+   const {data}=await instance.recognize(canvas);
+   if(id!==popSession)return;
+   search.value=data.text.replace(/(?:税込|税抜|sale|特価|[￥¥]\s*[\d,]+|[\d,]+\s*円)/gi," ").trim();
+   renderSearch();message.textContent=results.childElementCount?"商品名を確認し、候補を選んでください。":"候補が見つかりません。撮り直すか商品名を修正してください。";
+  }catch{if(id===popSession)message.textContent="読み取れませんでした。商品名を入力してください。"}
+  finally{canvas.width=canvas.height=0;if(id===popSession){worker?.terminate();worker=null}}
+ }
+ capture.onclick=()=>{
+  const box=video.getBoundingClientRect();
+  if(!video.videoWidth||!video.videoHeight||!box.width||!box.height)return;
+  // Invert the centered object-fit:cover transform at shutter time.
+  const cover=Math.max(box.width/video.videoWidth,box.height/video.videoHeight);
+  const w=box.width/cover,h=box.height/cover;
+  const scale=Math.min(2,1600/w,850/h);
+  const width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale));
+  const pad=12,canvas=document.createElement("canvas");
+  canvas.width=width+2*pad;canvas.height=height+2*pad;
+  const ctx=canvas.getContext("2d");
+  ctx.fillStyle="white";ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.imageSmoothingQuality="high";
+  // Browsers without Canvas filters still get the bounded, padded crop.
+  ctx.filter="grayscale(1) contrast(1.15)";
+  ctx.drawImage(video,(video.videoWidth-w)/2,(video.videoHeight-h)/2,w,h,pad,pad,width,height);
+  void recognize(canvas,true);
+ };
+ $("popRetry").onclick=()=>screen.querySelector('[data-pick-mode="pop"]').click();
+ $("popCancel").onclick=()=>screen.querySelector('[data-pick-mode="name"]').click();
+ searchInputs.pop.addEventListener("input",cancelPop);
  function updateMode(){
+  $("popPanel").hidden=mode!=="pop";
   $("pickScanPanel").hidden=mode!=="barcode";
   for(const [key,input] of Object.entries(searchInputs)){
    input.parentElement.hidden=key!==mode;
@@ -55,6 +114,7 @@ export function installPickingUi(db){
  const writable=()=>checkWritable()&&!hasSavingChecks();
  const setStatus=s=>status.textContent=s;
  function stopDetail(){
+  cancelPop();
   detailUnsubs.forEach(fn=>fn());detailUnsubs=[];stockUnsub?.();stockUnsub=null;
   $("pickMemoLocation").hidden=true;$("pickMemoLocation").textContent="";
   selected=null;memo=null;items=[];checks.clear();checkErrors.clear();committedChecks.clear();syncBusy();stock=new Map();stockReady=false;itemsReady=false;memoReady=false;
@@ -114,15 +174,15 @@ export function installPickingUi(db){
   for(const b of screen.querySelectorAll("[data-pick-mode]"))b.disabled=busy||(b.dataset.pickMode==="barcode"&&(!writable()||!stockReady));
   if(pendingProduct&&!busy&&items.some(i=>i.pos===pendingProduct.pos))addMessage.textContent="この商品は登録済みです。リストから必要個数を変更してください。";
   if(!selected||!stockReady||!writable()){cancelAuto();return;}
-  $("pickCatalogStatus").textContent=mode==="name"?(currentStatus==="ready"?"公式掲載商品＋棚下在庫を検索":"公式掲載リスト"+(currentStatus==="loading"?"確認中":"取得不可")+"。棚下在庫のみ表示中。POS検索も利用できます。"):"13桁のPOSで商品マスタを検索します。";
+  $("pickCatalogStatus").textContent=(mode==="name"||mode==="pop")?(currentStatus==="ready"?"公式掲載商品＋棚下在庫を検索":"公式掲載リスト"+(currentStatus==="loading"?"確認中":"取得不可")+"。棚下在庫のみ表示中。POS検索も利用できます。"):"13桁のPOSで商品マスタを検索します。";
   const matches=pickingCandidates({stock,current,lookup:pos=>window.stockCatalogLookup?.(pos),query:search.value,mode});
   $("pickMatches").textContent=search.value.trim()?matches.length+"件":"";
-  const only=singlePickingCandidate(matches,items,search.value,mode),key=searchKey();
+  const only=mode!=="pop"&&singlePickingCandidate(matches,items,search.value,mode),key=searchKey();
   if(only&&!pendingProduct&&!composing&&suppressedKey!==key&&(mode!=="name"||currentStatus!=="loading")){
    if(autoKey!==key){cancelAuto();autoKey=key;autoTimer=setTimeout(()=>{autoTimer=0;autoKey="";if(!writable()||!stockReady||pendingProduct||composing||searchKey()!==key||suppressedKey===key)return;const fresh=pickingCandidates({stock,current,lookup:pos=>window.stockCatalogLookup?.(pos),query:search.value,mode});const p=singlePickingCandidate(fresh,items,search.value,mode);if(p)selectForAdd(p)},mode==="name"?450:0)}
   }else cancelAuto();
   for(const p of matches.slice(0,50)){
-   const el=button(p.name+" / "+(p.total>0?"棚下在庫 "+p.total+"個":"棚下在庫なし"),()=>selectForAdd(p),items.some(i=>i.pos===p.pos)||busy||items.length>=200);results.append(el);
+   const el=button((mode==="pop"?"選ぶ　":"")+p.name+(mode==="pop"&&p.places.length?" / 棚下 "+p.places.map(x=>x.shelf).join("・"):"")+" / "+(p.total>0?"棚下在庫 "+p.total+"個":"棚下在庫なし"),()=>selectForAdd(p),items.some(i=>i.pos===p.pos)||busy||items.length>=200);results.append(el);
   }
  }
  function selectForAdd(p){
@@ -240,7 +300,7 @@ export function installPickingUi(db){
  $("pickTitleSave").onclick=()=>{const title=$("pickTitleEdit").value.trim();if(writable()&&title&&title.length<=80)updateMemo({title})};
  $("pickArchive").onclick=async()=>{if(!writable())return;if(!confirm("「"+memo.title+"」を削除しますか？ 全スタッフの一覧から消えます。棚下在庫・入出庫履歴は変わりません。"))return;const ok=await updateMemo({archived:true});if(ok&&live()){if(selected){stopDetail();listenList()}setStatus("メモを削除しました。")}};
  window.addEventListener("stock-catalog-ready",()=>{if(live())renderSearch()});
- for(const input of [searchInputs.name,searchInputs.pos]){
+ for(const input of [searchInputs.name,searchInputs.pos,searchInputs.pop]){
   input.addEventListener("input",()=>{if(input!==search)return;suppressedKey="";clearSelection();$("pickAddFeedback").textContent="";renderSearch()});
   input.addEventListener("compositionstart",()=>{if(input===search){composing=true;cancelAuto()}});
   input.addEventListener("compositionend",()=>{if(input===search){composing=false;renderSearch()}});
@@ -252,10 +312,10 @@ export function installPickingUi(db){
   // Blur the previous field, reveal a different input with a fixed inputmode,
   // then focus it synchronously within the tap gesture.
   if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
-  mode=b.dataset.pickMode;suppressedKey="";composing=false;window.stopPickingBarcode?.();clearSelection();
+  cancelPop();mode=b.dataset.pickMode;suppressedKey="";composing=false;window.stopPickingBarcode?.();clearSelection();
   $("pickAddFeedback").textContent="";$("pickScanMessage").textContent="";
   updateMode();search.value="";renderSearch();
-  if(mode!=="barcode")search.focus();else window.startPickingBarcode?.();
+  if(mode==="pop")startPop();else if(mode!=="barcode")search.focus();else window.startPickingBarcode?.();
  };
  window.pickingBarcodeResult=code=>{if(!writable()||mode!=="barcode")return;suppressedKey="";clearSelection();search.value=code;renderSearch()};
  updateMode();

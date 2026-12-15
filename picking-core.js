@@ -60,6 +60,24 @@ export function parseCurrentCatalog(data,now=Date.now()){
 export function pickingCandidates({stock,current,lookup,query,mode}){
  const q=fold(query);
  if(!q)return [];
+ if(mode==="pop"){
+  const names=new Map(current);
+  for(const [pos,row] of stock)if(!names.has(pos))names.set(pos,row.name);
+  const matches=[];
+  for(const [pos,name] of names){
+   const normalized=fold(name),size=Math.min(q.length,normalized.length);
+   if(size<2)continue;
+   let score=0;
+   if(normalized.includes(q)||q.includes(normalized))score=1+size/Math.max(q.length,normalized.length);
+   else{
+    const pairs=new Set(Array.from({length:q.length-1},(_,i)=>q.slice(i,i+2)));
+    const hits=[...pairs].filter(pair=>normalized.includes(pair)).length;
+    if(hits>=2)score=hits/pairs.size;
+   }
+   if(score>=0.55){const row=stock.get(pos);matches.push({pos,name,score,total:row?.total||0,places:row?.places||[]})}
+  }
+  return matches.sort((a,b)=>b.score-a.score||b.total-a.total||a.pos.localeCompare(b.pos));
+ }
  if(mode!=="name"){
   if(!/^[0-9]{13}$/.test(q))return [];
   const s=stock.get(q),name=lookup(q)||s?.name;
