@@ -56,6 +56,7 @@ export function installPickingUi(db){
  const setStatus=s=>status.textContent=s;
  function stopDetail(){
   detailUnsubs.forEach(fn=>fn());detailUnsubs=[];stockUnsub?.();stockUnsub=null;
+  $("pickMemoLocation").hidden=true;$("pickMemoLocation").textContent="";
   selected=null;memo=null;items=[];checks.clear();checkErrors.clear();committedChecks.clear();syncBusy();stock=new Map();stockReady=false;itemsReady=false;memoReady=false;
   window.stopPickingBarcode?.();clearSelection();$("pickAddFeedback").textContent="";detail.hidden=true;list.hidden=false;
  }
@@ -75,7 +76,11 @@ export function installPickingUi(db){
    if(!listReady){out.append(text("p","通信確認中…","muted"));return}
    const docs=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.updatedAt?.seconds||0)-(a.updatedAt?.seconds||0));
    if(!docs.length)out.append(text("p","保存済みメモはありません。","muted"));
-   for(const m of docs.slice(0,100))out.append(button(m.title+"　（"+m.createdBy+"）",()=>openMemo(m.id),busy));
+   for(const m of docs.slice(0,100)){
+    const entry=button(m.title+"　（"+m.createdBy+"）",()=>openMemo(m.id),busy);
+    if(m.pickingLocation)entry.append(text("span","品出し場所："+m.pickingLocation,"pick-list-location"));
+    out.append(entry);
+   }
    if(docs.length>100)out.append(text("p","100件まで表示しています。不要なメモを整理してください。","muted"));
   },err=>{listReady=false;fail(err)}));
  }
@@ -86,6 +91,9 @@ export function installPickingUi(db){
    if(!valid())return;memoReady=!snap.metadata.fromCache&&snap.exists();memo=snap.exists()?snap.data():null;
    if(memoReady&&memo.archived){stopDetail();listenList();setStatus("このメモは削除されました。");return}
    $("pickMemoHeading").textContent=memo?.title||"メモを確認できません";
+   const location=$("pickMemoLocation");
+   location.hidden=!memo?.pickingLocation;
+   location.textContent=memo?.pickingLocation?"品出し場所："+memo.pickingLocation:"";
    if(document.activeElement!==$("pickTitleEdit"))$("pickTitleEdit").value=memo?.title||"";
    renderItems();renderSearch();
   },err=>{memoReady=false;fail(err);renderItems();renderSearch()}));
@@ -208,7 +216,25 @@ export function installPickingUi(db){
   for(const el of [...itemsEl.children])if(!keep.has(el))el.remove();
   wanted.forEach((el,index)=>{if(itemsEl.children[index]!==el)itemsEl.insertBefore(el,itemsEl.children[index]||null)});
  }
- $("pickNew").onclick=()=>{if(!listReady||busy)return;const title=$("pickNewTitle").value.trim();if(!title||title.length>80){setStatus("タイトルを1〜80文字で入力してください。");return}const id=crypto.randomUUID();void work(()=>runTransaction(db,async tx=>{const ref=doc(db,"pickingMemos",id);tx.set(ref,{title,createdBy:actor(),createdAt:serverTimestamp(),updatedAt:serverTimestamp(),archived:false,rev:0})})).then(ok=>{if(ok&&live()){$("pickNewTitle").value="";openMemo(id)}})};
+ $("pickNewTitle").addEventListener("keydown",event=>{
+  if(event.key==="Enter"&&!event.isComposing&&event.keyCode!==229){
+   event.preventDefault();$("pickNewLocation").focus();
+  }
+ });
+ $("pickNew").onclick=()=>{
+  if(!listReady||busy)return;
+  const title=$("pickNewTitle").value.trim(),pickingLocation=$("pickNewLocation").value.trim();
+  if(!title||title.length>80){setStatus("タイトルを1〜80文字で入力してください。");return}
+  if(pickingLocation.length>500){setStatus("品出し場所は500文字以内で入力してください。");return}
+  const id=crypto.randomUUID();
+  void work(()=>runTransaction(db,async tx=>{
+   const data={title,createdBy:actor(),createdAt:serverTimestamp(),updatedAt:serverTimestamp(),archived:false,rev:0};
+   if(pickingLocation)data.pickingLocation=pickingLocation;
+   tx.set(doc(db,"pickingMemos",id),data);
+  })).then(ok=>{
+   if(ok&&live()){$("pickNewTitle").value="";$("pickNewLocation").value="";openMemo(id)}
+  });
+ };
  $("pickBackList").onclick=()=>{if(!busy&&!hasSavingChecks()){stopDetail();listenList()}};
  function updateMemo(patch){if(!memoReady||!itemsReady||!memo||memo.archived||busy)return;const id=selected,rev=memo.rev;return work(()=>runTransaction(db,async tx=>{const ref=doc(db,"pickingMemos",id),s=await tx.get(ref);if(!s.exists()||s.data().archived||s.data().rev!==rev)throw Error("別のスタッフが更新しました。再確認してください。");tx.update(ref,{...patch,rev:rev+1,updatedAt:serverTimestamp()})}))}
  $("pickTitleSave").onclick=()=>{const title=$("pickTitleEdit").value.trim();if(writable()&&title&&title.length<=80)updateMemo({title})};
