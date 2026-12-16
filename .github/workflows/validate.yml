@@ -52,7 +52,7 @@ jobs:
         run: node -e "JSON.parse(require('node:fs').readFileSync('manifest.webmanifest', 'utf8'))"
 
       - name: Test stock validation and calculations
-        run: node --test tests/stock-core.test.js tests/product-catalog.test.js tests/update-core.test.js tests/admin-core.test.js tests/catalog-import-core.test.js tests/picking-core.test.js tests/picking-catalog.test.js tests/pop-name.test.js
+        run: node --test tests/stock-core.test.js tests/product-catalog.test.js tests/update-core.test.js tests/admin-core.test.js tests/catalog-import-core.test.js tests/picking-core.test.js tests/picking-catalog.test.js tests/pop-name.test.js tests/pop-series.test.js
 
       - name: Verify current catalog source and sitemap
         run: node scripts/build-picking-catalog.mjs

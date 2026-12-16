@@ -62,6 +62,7 @@ const popVariant=/\s+(?:ピンク|ブルー|ホワイト|ブラック|グレー|
 function popText(value){
  return fold(value).replace(/[^\p{L}\p{N}ー]/gu,"");
 }
+const popColors=new Set("ピンク ブルー ホワイト ブラック グレー グリーン ベージュ イエロー レッド アイボリー ネイビー パープル ブラウン ピンクゴールド シャイニー pink blue white black gray green beige red navy".split(" ").map(popText));
 function almostContains(text,name){
  // With one substitution, insertion or deletion, one of the two halves is exact.
  const middle=Math.floor(name.length/2);
@@ -82,20 +83,40 @@ export function pickingCandidates({stock,current,lookup,query,mode}){
  const q=fold(query);
  if(!q)return [];
  if(mode==="pop"){
-  const lines=String(query).slice(0,800).normalize("NFKC").replace(/(?:[¥￥]\s*[\d,]+|[\d,]+\s*円|税込|税抜|\bSALE\b)/gi," ").split(/\n/).map(popText).filter(Boolean);
+  const lines=String(query).slice(0,800).normalize("NFKC").replace(/(?:[¥￥]\s*[\d,]+|[\d,]+\s*円|税込|税抜|\bSALE\b)/gi," ").split(/\n/).map(line=>popText(line.replace(/(?:^|\s)[ー―－_]{2,}(?=\s|$)/gu," "))).filter(Boolean);
   const text=lines.join("");
   if(!text)return [];
+  const fragments=[...new Set(lines.filter(line=>line.length>=2&&line.length<=80&&!/^\d+$/.test(line)))].slice(0,16);
   const names=new Map(current);
   for(const [pos,row] of stock)if(!names.has(pos))names.set(pos,row.name);
   const matches=[];
   for(const [pos,name] of names){
    const full=popText(name),base=popText(name.replace(popVariant,""));
    if(base.length<2||/^\d+$/.test(base))continue;
+   const words=name.replace(popVariant,"").normalize("NFKC").trim().split(/\s+/u).map(popText);
    let score=0;
-   if(text.includes(full))score=100+Math.min(20,full.length);
-   else if(base.length>=3&&text.includes(base))score=80+Math.min(18,base.length);
-   else if(base.length>=5&&!/\d/.test(base)&&almostContains(text,base))score=60;
-   else if(lines.some(line=>line.length>=3&&line.length>=base.length*.65&&base.includes(line)))score=55;
+   // A short standalone name must account for the entire cleaned query.
+   // A lone category line beside another label cannot establish that label's series.
+   const isolatedCategory=words.length===1&&fragments.includes(base)&&lines.some(f=>f!==base&&f.length<=3&&!popColors.has(f));
+   const identifiable=base.length>=4&&!isolatedCategory||text===base||text===full;
+   if(identifiable&&text.includes(full))score=100+Math.min(20,full.length);
+   else if(identifiable&&text.includes(base))score=80+Math.min(18,base.length);
+   else if(words.length===1&&base.length>=8&&!/\d/.test(base)&&text.includes(base.slice(0,3))&&almostContains(text,base))score=60;
+   else if(words.length>=2&&words[0].length>=2&&(fragments.includes(words[0])||text.startsWith(words[0]))){
+    const series=words[0],types=words.slice(1).filter(w=>!popColors.has(w)&&!/^([a-z]{1,3}|[0-9]+)$/i.test(w));
+    const possible=fragments.includes(series)?fragments:[text.slice(series.length)];
+    const labels=possible.filter(f=>f!==series&&f.length>=3&&!/\d/.test(f)&&!popColors.has(f));
+    if(labels.some(label=>types.some(type=>(type===label||label.length>=4&&type.endsWith(label)))))score=72;
+    // Permit one extra OCR glyph in a type only after an exact, separate series line.
+    else if(labels.some(label=>{
+     if(label.length<5||label.length>24)return false;
+     for(let i=0;i<label.length;i++){
+      const repaired=label.slice(0,i)+label.slice(i+1);
+      if(types.some(type=>type.endsWith(repaired)))return true;
+     }
+     return false;
+    }))score=62;
+   }
    if(score){const row=stock.get(pos);matches.push({pos,name,score,total:row?.total||0,places:row?.places||[]})}
   }
   return matches.sort((a,b)=>b.score-a.score||b.total-a.total||a.pos.localeCompare(b.pos));
