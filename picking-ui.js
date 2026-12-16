@@ -1,5 +1,5 @@
 import * as sdk from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem,parseNeeded,addPickingItem,singlePickingCandidate,pickingQuantityKey,previewPickingCheck,visiblePickingCheck,acceptPickingCommit,reconcilePickingSnapshot} from "./picking-core.js?v=pick13";
+import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem,parseNeeded,addPickingItem,singlePickingCandidate,pickingQuantityKey,previewPickingCheck,visiblePickingCheck,acceptPickingCommit,reconcilePickingSnapshot} from "./picking-core.js?v=pick14";
 const {collection,doc,query,where,limit,onSnapshot,runTransaction,serverTimestamp}=sdk;
 export function installPickingUi(db){
  const $=id=>document.getElementById(id),screen=$("picking"),status=$("pickStatus");
@@ -73,9 +73,25 @@ export function installPickingUi(db){
    worker=instance;
    await instance.setParameters({tessedit_pageseg_mode:"6"});
    if(id!==popSession)return;
-   const {data}=await instance.recognize(canvas);
+   const {textColumn,printImage}=await import("./pop-region.js?v=pick14");
    if(id!==popSession)return;
-   search.value=data.text.slice(0,800).trim();
+   let read=(await instance.recognize(canvas)).data;
+   if(id!==popSession)return;
+   const rank=text=>pickingCandidates({stock,current,query:text.slice(0,800),mode:"pop"})[0]?.score||0;
+   const firstScore=rank(read.text);
+   const region=firstScore<80?textColumn(canvas):null;
+   if(region){
+    const print=printImage(canvas,region);
+    try{
+     const second=(await instance.recognize(print)).data;
+     if(id!==popSession)return;
+     const secondScore=rank(second.text);
+     if(secondScore>firstScore||(secondScore===firstScore&&second.confidence>read.confidence))read=second;
+    }catch{
+     if(id!==popSession)return; // Keep the editable first reading if refinement fails.
+    }finally{print.width=print.height=0}
+   }
+   search.value=read.text.slice(0,800).trim();
    renderSearch();message.textContent=results.childElementCount?"商品名を確認し、候補を選んでください。":"候補が見つかりません。撮り直すか商品名を修正してください。";
   }catch{if(id===popSession)message.textContent="読み取れませんでした。商品名を入力してください。"}
   finally{canvas.width=canvas.height=0;if(id===popSession){worker?.terminate();worker=null}}

@@ -15,3 +15,10 @@ test("ignore prices and avoid guessing a one-digit model change",()=>{
  assert.deepEqual(results("SALE 税込 980円"),[]);assert.deepEqual(results("売れ筋 ライトAB1235"),[]);
  assert.deepEqual(results("品番：ライトAB1234"),[names[3]]);
 });
+test("separate series and type can identify variants without resolving color",()=>{
+ const current=new Map([["01","ルナ デュアルヘアブラシ ピンク"],["02","ルナ オーバルヘアブラシ ブルー"],["03","ソラ オーバルヘアブラシ"]]);
+ for(const query of ["ルナ\nヘアブラシ","ルナ\nヘアプブラシ"]){
+  assert.deepEqual(pickingCandidates({current,stock:new Map(),mode:"pop",query}).map(x=>x.pos).sort(),["01","02"]);
+ }
+ assert.deepEqual(pickingCandidates({current,stock:new Map(),mode:"pop",query:"ルナ\n税込980円"}),[]);
+});
