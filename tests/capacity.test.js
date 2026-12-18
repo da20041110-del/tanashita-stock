@@ -46,8 +46,9 @@ test("tank colors and displayed percentages agree around cutoffs",()=>{
   assert.equal(rate.split("　")[0],text);
   assert.equal(state,expected);
   const partial=summary({...m,total:2,missing:1});
-  assert.equal(partial[2],expected==="high"?"high":"unknown");
-  assert.match(partial[0],/^少なくとも/);
+  assert.equal(partial[2],"unknown");
+  assert.match(partial[0],/^計算できた商品の容量目安/);
+  assert.doesNotMatch(partial[0],/%/);
   assert.match(partial[1],/未計測1点/);
  }
  const missing=summary(measure("01",[{pos,quantity:1}],null));

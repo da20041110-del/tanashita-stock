@@ -17,14 +17,18 @@ export function installStockUi(db){
    if(p)$("pendingStockInfo").textContent=(p.type==="IN"?"入庫":"出庫")+" No."+p.shelfNo+" / "+p.name+" / "+p.quantity+"個 / "+p.staffName;
   }catch{pendingPanel.hidden=false;$("pendingStockInfo").textContent="登録の復元情報を読み込めません。管理者に確認してください。";$("retryStockButton").disabled=true}
  };
- // Keep a single stock subscription while navigating between MAP and its shelf.
- let mapItems=null, mapActive=false, revision=0, mapSession=0;
+ // The map never subscribes. Only a deliberate button press reads a bounded snapshot.
+ const mapLimit=200;
+ let mapActive=false, revision=0, retryAfter=0;
+ const mapButton=$("loadMapCapacity");
  function clearMap(message){
   revision++;
-  mapItems=null;
+  $("mapAsOf").textContent="";
+  $("mapRetry").textContent="";
+  mapButton.disabled=false;
   $("capacityMap").textContent=message;
   $("mapReading").replaceChildren();
-  $("shelf").querySelector(".capacity-key")?.remove();
+
   for(const b of document.querySelectorAll(".map-shelf")){
    if(message)b.dataset.capacity="unknown";
    else delete b.dataset.capacity;
@@ -34,71 +38,70 @@ export function installStockUi(db){
    b.removeAttribute("title");
   }
  }
- function showMap(){
-  if(mapActive) return;
-  stop();
-  mapActive=true;
-  const session=++mapSession;
-  const activeSession=()=>signedIn&&mapActive&&session===mapSession;
+ mapButton.addEventListener("click",async()=>{
+  if(!signedIn||!mapActive||!$("map").classList.contains("active")||mapButton.disabled)return;
+  const coolingDown=performance.now()<retryAfter;
+  if(coolingDown){
+   $("mapRetry").textContent="再取得は前回の操作から60秒後にできます。";
+   return;
+  }
+  retryAfter=performance.now()+60000;
   clearMap("在庫を確認中…");
-  const unavailable=message=>{
-   clearMap(message);
-   if($("shelf").classList.contains("active")) $("shelfStock").replaceChildren(para(message));
-  };
-  unsubscribe=onSnapshot(query(collection(db,"stock"),where("quantity",">",0)),{includeMetadataChanges:true},snap=>{
-   if(!activeSession())return;
-   if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){unavailable("通信確認中です。最新の在庫を取得するまでお待ちください。");return}
+  mapButton.disabled=true;
+  const token=revision;
+  const current=()=>signedIn&&mapActive&&token===revision;
+  try{
+   const snap=await sdk.getDocsFromServer(query(collection(db,"stock"),where("quantity",">",0),limit(mapLimit+1)));
+   if(!current())return;
+   if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)throw Error("Unconfirmed snapshot");
+   if(snap.docs.length>mapLimit){
+    clearMap("在庫が"+mapLimit+"件を超えたため全体は未計測です。棚番号をタップして個別に確認してください。");
+    return;
+   }
    const items=snap.docs.map(d=>d.data());
    if(items.some(x=>!x||typeof x.shelfNo!=="string"||!/^(0[1-9]|[1-7][0-9])$/.test(x.shelfNo)||
-      !Number.isSafeInteger(x.quantity)||x.quantity<=0||typeof x.name!=="string")){
-    unavailable("在庫データが不完全なため未計測です。");return;
-   }
-   mapItems=items;
-   const token=++revision, current=()=>mapActive&&token===revision;
-   if($("shelf").classList.contains("active"))showShelf();
-   import("./capacity-ui.js").then(ui=>{
-    if(current())return ui.renderMap(mapItems,current);
-   }).catch(()=>{if(current())$("capacityMap").textContent="容量表示を取得できません。"});
-  },()=>{
-   if(!activeSession())return;
-   mapActive=false;
-   unavailable("在庫を取得できず未計測です。通信状態・利用許可を確認してください。");
-  });
- }
- const stop=()=>{
-  if(mapActive||$("capacityMap").textContent){mapActive=false;clearMap("")}
-  if(unsubscribe){unsubscribe();unsubscribe=null}
- };
+      !Number.isSafeInteger(x.quantity)||x.quantity<=0))throw Error("Invalid inventory");
+   const time=new Date().toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"});
+   const ui=await import("./capacity-ui.js");
+   if(!current())return;
+   await ui.renderMap(items,current);
+   if(current())$("mapAsOf").textContent=time+" 取得時点（自動更新なし）";
+  }catch{
+   if(current())clearMap("在庫・容量を確認できず未計測です。通信状態と利用許可を確認してください。");
+  }finally{
+   if(current())mapButton.disabled=false;
+  }
+ });
+ let liveRevision=0;
+ const stop=()=>{liveRevision++;if(unsubscribe){unsubscribe();unsubscribe=null}};
  const para=(value,cls="muted")=>{const p=document.createElement("p");p.className=cls;p.textContent=value;return p};
  const row=(title,details)=>{const el=document.createElement("div");el.className="stock-row";const b=document.createElement("b");b.textContent=title;const small=document.createElement("small");small.textContent=details;el.append(b,small);return el};
  function live(q,target,render){
   stop();target.replaceChildren(para("在庫データを確認しています…"));
   if(!signedIn)return;
+  const token=liveRevision;
   unsubscribe=onSnapshot(q,{includeMetadataChanges:true},snap=>{
+   if(!signedIn||token!==liveRevision)return;
+   if(mapActive&&snap.metadata.hasPendingWrites){target.replaceChildren(para("在庫の確定待ちです。"));return}
    if(snap.metadata.fromCache){target.replaceChildren(para("通信確認中です。最新のデータが取得できるまでお待ちください。"));return}
    render(snap.docs.map(d=>d.data()));
-  },err=>{target.replaceChildren(para(err.code==="permission-denied"?"在庫の利用許可が未設定です。管理者へ確認してください。":"在庫データを取得できません。通信状態を確認してください。"));});
+  },err=>{if(!signedIn||token!==liveRevision)return;target.replaceChildren(para(err.code==="permission-denied"?"在庫の利用許可が未設定です。管理者へ確認してください。":"在庫データを取得できません。通信状態を確認してください。"));});
  }
  function showShelf(){
   const target=$("shelfStock"),shelf=$("shelfQuery").value;
-  if(!shelf){if(!mapActive)stop();target.replaceChildren(para("棚番号を選択してください。"));return}
+  stop();if(!shelf){target.replaceChildren(para("棚番号を選択してください。"));return}
   const render=items=>{
    const active=items.filter(x=>x.quantity>0).sort((a,b)=>a.name.localeCompare(b.name,"ja"));
    target.replaceChildren(para("商品 "+active.length+"種類 / 合計 "+active.reduce((n,x)=>n+x.quantity,0)+"個","stock-total"));
    if(!active.length)target.append(para("登録されている在庫はありません。"));
    for(const x of active)target.append(row(x.name+"　"+x.quantity+"個","POS "+x.pos));
    if(mapActive){
-    const token=revision, first=target.firstChild;
+    const first=target.firstChild;
     import("./capacity-ui.js").then(ui=>{
-     if(token===revision&&first===target.firstChild&&mapActive)return ui.renderShelf(target,shelf,active);
+     if(signedIn&&first===target.firstChild&&mapActive)return ui.renderShelf(target,shelf,active);
     }).catch(()=>{if(first===target.firstChild)target.append(para("容量を確認できません。"))});
    }
   };
-  if(mapActive){
-   if(mapItems)render(mapItems.filter(item=>item.shelfNo===shelf));
-   else target.replaceChildren(para("在庫を確認しています…"));
-   return;
-  }
   live(query(collection(db,"stock"),where("shelfNo","==",shelf)),target,render);
  }
  function showProduct(){
@@ -129,11 +132,19 @@ export function installStockUi(db){
    for(const x of items){const date=x.createdAt?.toDate?.();const time=date?date.toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時確認中";t.append(row((x.type==="CORRECTION"?"在庫訂正":x.type==="IN"?"入庫":"出庫")+"　No."+x.shelfNo+"　"+x.name+" × "+x.quantity,time+" / "+x.staffName+" / "+x.beforeQuantity+" → "+x.afterQuantity+"個 / POS "+x.pos))}
   });
  }
+ function leaveMap(){
+  mapActive=false;
+  $("shelf").querySelector(".capacity-key")?.remove();
+  clearMap("");
+ }
  window.onStockScreen=id=>{
-  if(id!=="map"&&!(mapActive&&id==="shelf"))stop();
-  renderPending();
+  stop();renderPending();
   if(!signedIn)return;
-  if(id==="map")showMap();else if(id==="shelf")showShelf();else if(id==="product")showProduct();else if(id==="all")showAll();else if(id==="history")showHistory();
+  if(mapActive&&id!=="map"&&id!=="shelf")leaveMap();
+  if(id==="map"){
+   if(!mapActive)clearMap("容量はボタンで取得します。棚番号から個別に確認できます。");
+   mapActive=true;
+  }else if(id==="shelf")showShelf();else if(id==="product")showProduct();else if(id==="all")showAll();else if(id==="history")showHistory();
  };
  window.showProductStock=(pos,name)=>{productSelection={pos,name};showProduct()};
  window.clearProductStock=()=>{productSelection=null;stop();$("productStock").replaceChildren()};
@@ -183,5 +194,5 @@ export function installStockUi(db){
   try{const p=pending();if(p&&confirm("未確認の登録を同じ操作IDで再確認しますか？"))await submit(p)}
   catch(e){$("pendingStockStatus").textContent="登録の復元に失敗しました。管理者に確認してください。"}
  });
- return {signIn(){signedIn=true;renderPending()},signOut(){signedIn=false;stop();productSelection=null;pendingPanel.hidden=true;$("productStock").replaceChildren();$("shelfStock").replaceChildren();$("shelfList").replaceChildren();$("movementHistory").replaceChildren()}};
+ return {signIn(){signedIn=true;renderPending()},signOut(){signedIn=false;stop();leaveMap();retryAfter=0;productSelection=null;pendingPanel.hidden=true;$("productStock").replaceChildren();$("shelfStock").replaceChildren();$("shelfList").replaceChildren();$("movementHistory").replaceChildren()}};
 }

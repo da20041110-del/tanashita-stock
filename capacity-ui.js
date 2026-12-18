@@ -1,7 +1,7 @@
 import {measure,loadSizes,missingReason} from "./capacity-core.js";
 
 let loading;
-const unavailable="サイズ表を取得・検証できません。未計測の棚は空き不明です。MAPを開き直すと再試行します。";
+const unavailable="サイズ表を取得・検証できません。寸法を確認できない商品は未計測です。";
 function sizes(){
   if(!loading) loading=loadSizes().catch(()=>{loading=null;return null});
   return loading;
@@ -11,7 +11,7 @@ function showLegend(screen){
   if(screen.querySelector(".capacity-key")) return;
   const key=document.createElement("div");
   key.className="capacity-key";
-  for(const [state,text] of [["low","50%未満"],["middle","50%以上80%未満"],["high","80%以上"],["unknown","未計測あり（下限80%以上は赤）"]]){
+  for(const [state,text] of [["low","50%未満"],["middle","50%以上80%未満"],["high","80%以上"],["unknown","未計測あり"]]){
     const label=document.createElement("span");
     label.dataset.capacity=state;
     label.textContent=text;
@@ -27,22 +27,25 @@ export function summary(m){
   const percent=m.percent===null?null:Number(m.percent.toFixed(10));
   const partial=known<total;
   const rounded=percent>100?Math.ceil(percent*10)/10:Math.floor(percent*10)/10;
-  const rate=percent===null?"未計測":(partial?"少なくとも":"")+
-    (percent>0&&percent<0.1?(partial?"0%超":"0.1%未満"):
-     (partial&&percent>100?Math.floor(percent*1000)/1000:rounded)+"%");
+  const rate=percent===null?"未計測":percent>0&&percent<0.1?"0.1%未満":rounded+"%";
   const volume=used===null?"—":used>0&&used<0.001?"0.001 L未満":+used.toFixed(3)+" L";
   const details=[total?"点数把握 "+known+"/"+total+"点（"+Math.floor(known*100/total)+"%）":"在庫なし"];
+  if(!partial&&total) details.push("未計測0点");
   if(partial) details.push("未計測"+(total-known)+"点（"+missing+"種類）");
   details.push(...labels);
+  if(partial){
+    const knownVolume=used===null?"計算できた商品の容量目安　未計測":"計算できた商品の容量目安 "+volume+" / 棚 "+shelf.liters+" L";
+    return [knownVolume,details.join(" · "),"unknown"];
+  }
   if(percent>100) details.push("容量超過・棚寸法と商品サイズを確認");
   return [rate+"　"+volume+" / "+shelf.liters+" L",details.join(" · "),
-    percent===null?"unknown":percent>=80?"high":partial?"unknown":percent>=50?"middle":"low"];
+    percent>=80?"high":percent>=50?"middle":"low"];
 }
 
 function put(node,m){
   const [value,detail,state]=summary(m);
   const strong=document.createElement("strong"), small=document.createElement("small");
-  strong.textContent=value;
+  strong.textContent=m&&m.known===m.total&&m.total?"計算できた商品の容量目安 "+value:value;
   small.textContent=detail;
   node.dataset.capacity=state;
   node.replaceChildren(strong,small);
@@ -59,15 +62,15 @@ export async function renderMap(items,current){
   }
   const index=await sizes();
   if(!current()) return;
-  status.textContent=index?"外寸などからの概算です。二重枠は超過、破線は一部未計測。未計測がある棚の空きは不明です。":unavailable;
+  status.textContent=index?"外寸などからの概算です。重ね方や形で実際の収納量は変わります。破線は一部未計測です。":unavailable;
   showLegend(document.getElementById("map"));
   for(const b of document.querySelectorAll(".map-shelf")){
     const id=b.textContent;
     const m=measure(id,grouped.get(id)||[],index);
     const [value,detail,state]=summary(m);
     b.dataset.condition=!m||m.percent===null?"unknown":m.total===0?"empty":
-      m.percent>100?"over":m.known<m.total?"partial":"known";
-    b.style.setProperty("--fill",Math.min(100,m?.percent??100)+"%");
+      m.known<m.total?"partial":m.percent>100?"over":"known";
+    b.style.setProperty("--fill",state==="unknown"?"100%":Math.min(100,m.percent)+"%");
     b.dataset.capacity=state;
     b.title="No."+b.textContent+" "+value+" "+detail;
     b.setAttribute("aria-label",b.title);
