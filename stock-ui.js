@@ -17,7 +17,58 @@ export function installStockUi(db){
    if(p)$("pendingStockInfo").textContent=(p.type==="IN"?"入庫":"出庫")+" No."+p.shelfNo+" / "+p.name+" / "+p.quantity+"個 / "+p.staffName;
   }catch{pendingPanel.hidden=false;$("pendingStockInfo").textContent="登録の復元情報を読み込めません。管理者に確認してください。";$("retryStockButton").disabled=true}
  };
- const stop=()=>{if(unsubscribe){unsubscribe();unsubscribe=null}};
+ // Keep a single stock subscription while navigating between MAP and its shelf.
+ let mapItems=null, mapActive=false, revision=0, mapSession=0;
+ function clearMap(message){
+  revision++;
+  mapItems=null;
+  $("capacityMap").textContent=message;
+  $("mapReading").replaceChildren();
+  $("shelf").querySelector(".capacity-key")?.remove();
+  for(const b of document.querySelectorAll(".map-shelf")){
+   if(message)b.dataset.capacity="unknown";
+   else delete b.dataset.capacity;
+   delete b.dataset.condition;
+   b.style.removeProperty("--fill");
+   b.setAttribute("aria-label","棚下 No."+b.textContent+" "+message);
+   b.removeAttribute("title");
+  }
+ }
+ function showMap(){
+  if(mapActive) return;
+  stop();
+  mapActive=true;
+  const session=++mapSession;
+  const activeSession=()=>signedIn&&mapActive&&session===mapSession;
+  clearMap("在庫を確認中…");
+  const unavailable=message=>{
+   clearMap(message);
+   if($("shelf").classList.contains("active")) $("shelfStock").replaceChildren(para(message));
+  };
+  unsubscribe=onSnapshot(query(collection(db,"stock"),where("quantity",">",0)),{includeMetadataChanges:true},snap=>{
+   if(!activeSession())return;
+   if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){unavailable("通信確認中です。最新の在庫を取得するまでお待ちください。");return}
+   const items=snap.docs.map(d=>d.data());
+   if(items.some(x=>!x||typeof x.shelfNo!=="string"||!/^(0[1-9]|[1-7][0-9])$/.test(x.shelfNo)||
+      !Number.isSafeInteger(x.quantity)||x.quantity<=0||typeof x.name!=="string")){
+    unavailable("在庫データが不完全なため未計測です。");return;
+   }
+   mapItems=items;
+   const token=++revision, current=()=>mapActive&&token===revision;
+   if($("shelf").classList.contains("active"))showShelf();
+   import("./capacity-ui.js").then(ui=>{
+    if(current())return ui.renderMap(mapItems,current);
+   }).catch(()=>{if(current())$("capacityMap").textContent="容量表示を取得できません。"});
+  },()=>{
+   if(!activeSession())return;
+   mapActive=false;
+   unavailable("在庫を取得できず未計測です。通信状態・利用許可を確認してください。");
+  });
+ }
+ const stop=()=>{
+  if(mapActive||$("capacityMap").textContent){mapActive=false;clearMap("")}
+  if(unsubscribe){unsubscribe();unsubscribe=null}
+ };
  const para=(value,cls="muted")=>{const p=document.createElement("p");p.className=cls;p.textContent=value;return p};
  const row=(title,details)=>{const el=document.createElement("div");el.className="stock-row";const b=document.createElement("b");b.textContent=title;const small=document.createElement("small");small.textContent=details;el.append(b,small);return el};
  function live(q,target,render){
@@ -30,13 +81,25 @@ export function installStockUi(db){
  }
  function showShelf(){
   const target=$("shelfStock"),shelf=$("shelfQuery").value;
-  stop();if(!shelf){target.replaceChildren(para("棚番号を選択してください。"));return}
-  live(query(collection(db,"stock"),where("shelfNo","==",shelf)),target,items=>{
+  if(!shelf){if(!mapActive)stop();target.replaceChildren(para("棚番号を選択してください。"));return}
+  const render=items=>{
    const active=items.filter(x=>x.quantity>0).sort((a,b)=>a.name.localeCompare(b.name,"ja"));
    target.replaceChildren(para("商品 "+active.length+"種類 / 合計 "+active.reduce((n,x)=>n+x.quantity,0)+"個","stock-total"));
    if(!active.length)target.append(para("登録されている在庫はありません。"));
    for(const x of active)target.append(row(x.name+"　"+x.quantity+"個","POS "+x.pos));
-  });
+   if(mapActive){
+    const token=revision, first=target.firstChild;
+    import("./capacity-ui.js").then(ui=>{
+     if(token===revision&&first===target.firstChild&&mapActive)return ui.renderShelf(target,shelf,active);
+    }).catch(()=>{if(first===target.firstChild)target.append(para("容量を確認できません。"))});
+   }
+  };
+  if(mapActive){
+   if(mapItems)render(mapItems.filter(item=>item.shelfNo===shelf));
+   else target.replaceChildren(para("在庫を確認しています…"));
+   return;
+  }
+  live(query(collection(db,"stock"),where("shelfNo","==",shelf)),target,render);
  }
  function showProduct(){
   const t=$("productStock");stop();
@@ -67,9 +130,10 @@ export function installStockUi(db){
   });
  }
  window.onStockScreen=id=>{
-  stop();renderPending();
+  if(id!=="map"&&!(mapActive&&id==="shelf"))stop();
+  renderPending();
   if(!signedIn)return;
-  if(id==="shelf")showShelf();else if(id==="product")showProduct();else if(id==="all")showAll();else if(id==="history")showHistory();
+  if(id==="map")showMap();else if(id==="shelf")showShelf();else if(id==="product")showProduct();else if(id==="all")showAll();else if(id==="history")showHistory();
  };
  window.showProductStock=(pos,name)=>{productSelection={pos,name};showProduct()};
  window.clearProductStock=()=>{productSelection=null;stop();$("productStock").replaceChildren()};
