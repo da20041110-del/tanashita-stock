@@ -35,15 +35,16 @@ export function parseCatalog(data){
 }
 
 export async function loadSizes(request=fetch){
-  const response=await request("./map-sizes-50170623233.json",{
+  const response=await request("./map-sizes-20261219.json",{
     credentials:"omit",cache:"no-store",mode:"same-origin",redirect:"error",signal:AbortSignal.timeout(8000)
   });
   if(!response.ok) throw Error("Catalog unavailable");
   const bytes=await response.arrayBuffer();
   const digest=await crypto.subtle.digest("SHA-256",bytes);
   const hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,"0")).join("");
-  if(hash!=="e1c1584125c4ae7808c2102d7f18466f1a62ca405b2c4826d868e30f48870c5b") throw Error("Unexpected size snapshot");
+  if(hash!=="770b24d35b27445ff2fc1c0a94586e1cddfb3db5e8c56d72bf89d044c722f86f") throw Error("Unexpected size snapshot");
   const rows=JSON.parse(new TextDecoder().decode(bytes));
+  if(!Array.isArray(rows)||rows.length!==691||rows.some(row=>!Array.isArray(row)||row.length!==3))throw Error("Invalid snapshot rows");
   const sizes=new Map();
   for(const [pos,liters,method] of rows){
     const info=methods.get(method);

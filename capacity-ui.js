@@ -11,7 +11,7 @@ function showLegend(screen){
   if(screen.querySelector(".capacity-key")) return;
   const key=document.createElement("div");
   key.className="capacity-key";
-  for(const [state,text] of [["low","50%未満"],["middle","50%以上80%未満"],["high","80%以上"],["unknown","未計測あり"]]){
+  for(const [state,text] of [["low","50%未満"],["middle","50%以上80%未満"],["high","80%以上"],["unknown","一部未計測・未計測"]]){
     const label=document.createElement("span");
     label.dataset.capacity=state;
     label.textContent=text;
@@ -35,7 +35,7 @@ export function summary(m){
   details.push(...labels);
   if(partial){
     const knownVolume=used===null?"計算できた商品の容量目安　未計測":"計算できた商品の容量目安 "+volume+" / 棚 "+shelf.liters+" L";
-    return [knownVolume,details.join(" · "),"unknown"];
+    return [knownVolume,(known?"一部未計測":"未計測")+" · "+details.join(" · "),"unknown"];
   }
   if(percent>100) details.push("容量超過・棚寸法と商品サイズを確認");
   return [rate+"　"+volume+" / "+shelf.liters+" L",details.join(" · "),
@@ -62,7 +62,7 @@ export async function renderMap(items,current){
   }
   const index=await sizes();
   if(!current()) return;
-  status.textContent=index?"外寸などからの概算です。重ね方や形で実際の収納量は変わります。破線は一部未計測です。":unavailable;
+  status.textContent=index?"外寸などからの概算です。重ね方や形で実際の収納量は変わります。濃いグレーは一部未計測または未計測です。":unavailable;
   showLegend(document.getElementById("map"));
   for(const b of document.querySelectorAll(".map-shelf")){
     const id=b.textContent;

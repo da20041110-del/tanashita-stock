@@ -46,19 +46,21 @@ jobs:
           node --check stock-ui.js
           node --check picking-ui.js
           node --check picking-core.js
+          node --check capacity-core.js
+          node --check capacity-ui.js
           rm auth-check.mjs stock-service-check.mjs
 
       - name: Validate PWA manifest
         run: node -e "JSON.parse(require('node:fs').readFileSync('manifest.webmanifest', 'utf8'))"
 
       - name: Test stock validation and calculations
-        run: node --test tests/stock-core.test.js tests/product-catalog.test.js tests/update-core.test.js tests/admin-core.test.js tests/catalog-import-core.test.js tests/picking-core.test.js tests/picking-catalog.test.js tests/pop-name.test.js tests/pop-series.test.js
-
-      - name: Verify current catalog source and sitemap
-        run: node scripts/build-picking-catalog.mjs
+        run: node --test tests/stock-core.test.js tests/product-catalog.test.js tests/update-core.test.js tests/admin-core.test.js tests/catalog-import-core.test.js tests/picking-core.test.js tests/picking-catalog.test.js tests/pop-name.test.js tests/pop-series.test.js tests/capacity.test.js
 
       - name: Install isolated test dependencies
         run: npm install --no-audit --no-fund
 
       - name: Run Firestore Rules Emulator tests
         run: npm run test:rules
+
+      - name: Verify current catalog source and sitemap
+        run: node scripts/build-picking-catalog.mjs

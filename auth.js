@@ -1,7 +1,7 @@
 import {installPickingUi} from "./picking-ui.js?v=pick14";
 import { installAdminMenu } from "./admin-menu.js?v=correction2";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import { installStockUi } from "./stock-ui.js?v=correction1";
+import { installStockUi } from "./stock-ui.js?v=capacity2";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {
   getAuth,

@@ -21,20 +21,21 @@ export function installStockUi(db){
  const mapLimit=200;
  let mapActive=false, revision=0, retryAfter=0;
  const mapButton=$("loadMapCapacity");
- function clearMap(message){
+ function clearMap(message,markUnknown=false){
   revision++;
   $("mapAsOf").textContent="";
   $("mapRetry").textContent="";
   mapButton.disabled=false;
   $("capacityMap").textContent=message;
   $("mapReading").replaceChildren();
+  $("map").querySelector(".capacity-key")?.remove();
 
   for(const b of document.querySelectorAll(".map-shelf")){
-   if(message)b.dataset.capacity="unknown";
+   if(markUnknown)b.dataset.capacity="unknown";
    else delete b.dataset.capacity;
    delete b.dataset.condition;
    b.style.removeProperty("--fill");
-   b.setAttribute("aria-label","棚下 No."+b.textContent+" "+message);
+   b.setAttribute("aria-label","棚下 No."+b.textContent+(markUnknown?" 未計測":""));
    b.removeAttribute("title");
   }
  }
@@ -55,7 +56,7 @@ export function installStockUi(db){
    if(!current())return;
    if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)throw Error("Unconfirmed snapshot");
    if(snap.docs.length>mapLimit){
-    clearMap("在庫が"+mapLimit+"件を超えたため全体は未計測です。棚番号をタップして個別に確認してください。");
+    clearMap("在庫が"+mapLimit+"件を超えたため全体は未計測です。棚番号をタップして個別に確認してください。",true);
     return;
    }
    const items=snap.docs.map(d=>d.data());
@@ -67,7 +68,7 @@ export function installStockUi(db){
    await ui.renderMap(items,current);
    if(current())$("mapAsOf").textContent=time+" 取得時点（自動更新なし）";
   }catch{
-   if(current())clearMap("在庫・容量を確認できず未計測です。通信状態と利用許可を確認してください。");
+   if(current())clearMap("在庫・容量を確認できず未計測です。通信状態と利用許可を確認してください。",true);
   }finally{
    if(current())mapButton.disabled=false;
   }

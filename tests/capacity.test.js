@@ -59,11 +59,13 @@ test("tank colors and displayed percentages agree around cutoffs",()=>{
 import {readFile} from "node:fs/promises";
 import {reason,prepare} from "../scripts/prepare-map-sizes.mjs";
 test("pinned MAP snapshot, duplicate protection and unmeasured reasons",async()=>{
- const bytes=await readFile(new URL("../map-sizes-50170623233.json",import.meta.url));
+ const bytes=await readFile(new URL("../map-sizes-20261219.json",import.meta.url));
  const sizes=await loadSizes(async()=>new Response(bytes));
- assert.equal(sizes.size,641);
+ assert.equal(sizes.size,691);
  assert.ok(JSON.parse(bytes).every(row=>row.length===3));
- assert.equal([...sizes.values()].filter(s=>s.label==="外寸概算").length,547);
+ assert.equal([...sizes.values()].filter(s=>s.label==="外寸概算").length,548);
+ assert.equal([...sizes.values()].filter(s=>s.label==="梱包").length,116);
+ assert.equal([...sizes.values()].filter(s=>s.label==="折り畳み（公表）").length,27);
  const unmeasured="0000000000048";
  const partial=measure("01",[{pos:unmeasured,quantity:1},{pos:sizes.keys().next().value,quantity:1}],sizes);
  assert.equal(partial.known,1);
