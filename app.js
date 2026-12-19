@@ -558,6 +558,23 @@ function parseEntryQr(value){
  if(url.origin!==location.origin||path(url.pathname)!==path(location.pathname)||modes.length!==1||shelves.length!==1||!["in","out"].includes(mode)||!/^(0[1-9]|[1-7][0-9])$/.test(shelf||""))throw Error("入出庫用のQRコードではありません。");
  return {mode,shelf};
 }
+function decodeEntryQrFrame({x,y,right,bottom,w,h},readCrop){
+ const result=readCrop(x,y,right,bottom);
+ if(result)return result;
+ // Retry with the surrounding white margin, but don't accept the next QR on the sheet.
+ const pad=Math.ceil(Math.min(right-x,bottom-y)/6);
+ const left=Math.max(0,x-pad),top=Math.max(0,y-pad);
+ const expanded=readCrop(left,top,Math.min(w,right+pad),Math.min(h,bottom+pad));
+ if(!expanded?.location)return null;
+ const points=["topLeftCorner","topRightCorner","bottomLeftCorner","bottomRightCorner"].map(k=>expanded.location[k]);
+ if(points.some(p=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)))return null;
+ const xs=points.map(p=>p.x+left),ys=points.map(p=>p.y+top);
+ const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+ const toleranceX=(right-x)*.08,toleranceY=(bottom-y)*.08;
+ if((minX+maxX)/2<x||(minX+maxX)/2>right||(minY+maxY)/2<y||(minY+maxY)/2>bottom||
+    minX<x-toleranceX||maxX>right+toleranceX||minY<y-toleranceY||maxY>bottom+toleranceY)return null;
+ return expanded;
+}
 function captureEntryQr(){
  if(qrBusy||!qrStream||!qrVideo.videoWidth||!qrVideo.videoHeight)return;
  qrBusy=true;qrCapture.disabled=true;
@@ -571,10 +588,12 @@ function captureEntryQr(){
   const x=Math.max(0,Math.ceil((fr.left+3-left)/scale)),y=Math.max(0,Math.ceil((fr.top+3-top)/scale));
   const right=Math.min(w,Math.floor((fr.right-3-left)/scale)),bottom=Math.min(h,Math.floor((fr.bottom-3-top)/scale));
   if(right<=x||bottom<=y)throw Error("撮影枠を確認してください。");
-  qrCanvas.width=right-x;qrCanvas.height=bottom-y;
-  qrContext.drawImage(qrVideo,x,y,right-x,bottom-y,0,0,qrCanvas.width,qrCanvas.height);
-  const result=window.jsQR(qrContext.getImageData(0,0,qrCanvas.width,qrCanvas.height).data,qrCanvas.width,qrCanvas.height,{inversionAttempts:"attemptBoth"});
-  if(!result)throw Error("読み取れませんでした。QRコード1つを枠内に収めて再撮影してください。");
+  const result=decodeEntryQrFrame({x,y,right,bottom,w,h},(left,top,endX,endY)=>{
+   qrCanvas.width=endX-left;qrCanvas.height=endY-top;
+   qrContext.drawImage(qrVideo,left,top,qrCanvas.width,qrCanvas.height,0,0,qrCanvas.width,qrCanvas.height);
+   return window.jsQR(qrContext.getImageData(0,0,qrCanvas.width,qrCanvas.height).data,qrCanvas.width,qrCanvas.height,{inversionAttempts:"attemptBoth"});
+  });
+  if(!result)throw Error("読み取れませんでした。QRコードの周りの白い余白ごと、1つだけ枠内に入れて撮影してください。");
   const {mode,shelf}=parseEntryQr(result.data);
   stopQrCamera();
   resetEntryFields();
