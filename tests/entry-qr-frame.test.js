@@ -50,15 +50,66 @@ test('unavailable secondary reader does not alter normal QR detection',()=>{
 test('retry is bounded; closing the scan ignores an in-flight retry',async()=>{
  const start=src.indexOf('async function captureEntryQr'),end=src.indexOf('qrCapture.addEventListener',start);
  const context=vm.createContext({window:{jsQR(){}},setTimeout(fn){context.retry=fn;},qrStream:{},qrGeneration:1,qrBusy:false,
-  qrVideo:{videoWidth:640,videoHeight:480},qrCapture:{},qrMessage:{},entryQrReadVideo(){context.attempts++;return null;},attempts:0});
+  qrVideo:{videoWidth:640,videoHeight:480},qrCapture:{},qrMessage:{},showQrReady(){},entryQrReadVideo(){context.attempts++;return null;},attempts:0});
  const capture=vm.runInContext(src.slice(start,end)+'\ncaptureEntryQr',context);
  const a=capture();
  assert.equal(context.attempts,1);assert.equal(context.qrCapture.disabled,true);
- context.retry();await a;
- assert.equal(context.attempts,2);assert.match(context.qrMessage.textContent,/読み取れません/);
+ context.retry();await Promise.resolve();context.retry();await a;
+ assert.equal(context.attempts,3);assert.match(context.qrMessage.textContent,/読み取れません/);
  const b=capture();
  context.qrGeneration++;context.qrStream=null;
  context.qrMessage.textContent='別画面';
  context.retry();await b;
- assert.equal(context.attempts,3);assert.equal(context.qrMessage.textContent,'別画面');
+ assert.equal(context.attempts,4);assert.equal(context.qrMessage.textContent,'別画面');
+});
+
+const placement=vm.runInNewContext(src.slice(src.indexOf('function entryQrVideoPlacement'),src.indexOf('function layoutQrVideo'))+'\nentryQrVideoPlacement');
+const bounds=vm.runInNewContext(src.slice(src.indexOf('function entryQrFrameBounds'),src.indexOf('let qrPreviewTimer'))+'\nentryQrFrameBounds');
+test('portrait video uses its centered visible rectangle, not the outer black bars',()=>{
+ const fit=placement(530,397,298,397);
+ assert.deepEqual({...fit},{width:298,height:397,left:116,top:0});
+ const crop=bounds({...fit,left:fit.left+36,top:fit.top+465},{left:150,top:513,right:452,bottom:814},298,397);
+ assert.deepEqual({...crop},{x:1,y:51,right:297,bottom:346,w:298,h:397});
+ // The complete right-of-center QR seen at x 264–436 fits in the sampled pixels.
+ assert.ok(crop.x<=264-152&&crop.right>=436-152);
+});
+test('landscape camera and resized viewport map to the visible rectangle',()=>{
+ const fit=placement(530,397,1060,794);
+ assert.deepEqual({...fit},{width:530,height:397,left:0,top:0});
+ assert.equal(bounds({left:0,top:0,width:0,height:397},{left:0,top:0,right:100,bottom:100},1060,794),null);
+ const crop=bounds(fit,{left:114,top:48,right:416,bottom:349},1060,794);
+ assert.deepEqual({...crop},{x:234,y:102,right:826,bottom:692,w:1060,h:794});
+});
+test('yellow read confirmation only for the current valid visible QR, no navigation or save',()=>{
+ const start=src.indexOf('let qrPreviewTimer'),end=src.indexOf('function stopQrCamera',start);
+ const context=vm.createContext({document:{hidden:false,getElementById:()=>context.badge},badge:{textContent:'',hidden:true},
+  qrPreview:{classList:{toggle:(className,on)=>{assert.equal(className,'qr-ready');context.yellow=on}}},
+  qrGeneration:9,qrStream:{},qrBusy:false,clearInterval(){},setInterval(fn){context.tick=fn;return 17;},
+  entryQrReadVideo(a,b){assert.equal(typeof a,"boolean");assert.equal(b,true);return context.result;},
+  parseEntryQr(data){if(data!=='29-in')throw Error('foreign QR');return {mode:'in',shelf:'29'};}});
+ const init=vm.runInContext(src.slice(start,end)+'\nstartQrReadyPreview',context);
+ init(9);
+ context.result={data:'29-in'};context.tick();
+ assert.equal(context.yellow,true);assert.equal(context.badge.hidden,false);assert.equal(context.badge.textContent,'29番・入庫を認識');
+ context.result={data:'foreign'};context.tick();assert.equal(context.yellow,false);
+ context.result={data:'29-in'};context.document.hidden=true;context.tick();assert.equal(context.yellow,false);
+ context.document.hidden=false;context.qrGeneration++;context.tick();assert.equal(context.yellow,false);
+});
+test('cached older page without a yellow badge still supports opening and closing camera',()=>{
+ const start=src.indexOf('let qrPreviewTimer'),end=src.indexOf('function stopQrCamera',start);
+ const context=vm.createContext({document:{getElementById:()=>null},clearInterval(){},setInterval(){throw Error('no preview should start')}});
+ const run=vm.runInContext(src.slice(start,end)+'\n({startQrReadyPreview,showQrReady})',context);
+ assert.doesNotThrow(()=>{run.startQrReadyPreview(9);run.showQrReady(null)});
+});
+
+test('focused crops remain inside the guide and reject different shelf or direction',()=>{
+ const start=src.indexOf('function entryQrFocusedTiles'),end=src.indexOf('function entryQrReadVideo',start);
+ const tiles=vm.runInNewContext(src.slice(start,end)+'\nentryQrFocusedTiles');
+ const box={x:5,y:20,right:310,bottom:315};
+ const parse=id=>({mode:id.split(':')[0],shelf:id.split(':')[1]});
+ for(const results of [['in:29',null,'in:29'],['in:29','out:29','in:29'],['in:29','in:30',null]]){
+  let n=0;
+  const hit=tiles(box,(x,y,r,b)=>{assert.ok(x>=box.x&&y>=box.y&&r<=box.right&&b<=box.bottom);return results[n]?{data:results[n++]}:(n++,null);},parse);
+  assert.equal(hit?.data,results[1]?undefined:'in:29');
+ }
 });
