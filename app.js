@@ -575,25 +575,106 @@ function decodeEntryQrFrame({x,y,right,bottom,w,h},readCrop){
     minX<x-toleranceX||maxX>right+toleranceX||minY<y-toleranceY||maxY>bottom+toleranceY)return null;
  return expanded;
 }
-function captureEntryQr(){
- if(qrBusy||!qrStream||!qrVideo.videoWidth||!qrVideo.videoHeight)return;
+function entryQrContrast(rgba,width,height){
+ const count=width*height, gray=new Uint8Array(count), histogram=new Uint32Array(256);
+ for(let i=0,j=0;i<count;i++,j+=4){
+  const value=(77*rgba[j]+150*rgba[j+1]+29*rgba[j+2]+128)>>8;
+  gray[i]=value;histogram[value]++;
+ }
+ const cutoff=Math.max(1,Math.floor(count*.05));
+ let low=0,high=255,left=0,right=0;
+ while(low<255&&left+histogram[low]<cutoff)left+=histogram[low++];
+ while(high>0&&right+histogram[high]<cutoff)right+=histogram[high--];
+ if(high<=low)return gray;
+ const gain=Math.min(6,255/(high-low)), midpoint=(high+low)/2;
+ const sharpened=new Uint8ClampedArray(count);
+ for(let y=0,i=0;y<height;y++)for(let x=0;x<width;x++,i++){
+  const g=gray[i];
+  const sum=gray[x?i-1:i]+gray[x+1<width?i+1:i]+gray[y?i-width:i]+gray[y+1<height?i+width:i];
+  sharpened[i]=128+gain*(g-midpoint+(4*g-sum)*.30);
+ }
+ return sharpened;
+}
+function entryQrZxing(gray,width,height,zxing){
+ if(!zxing?.QRCodeReader||!zxing.HybridBinarizer||!zxing.BinaryBitmap||!zxing.RGBLuminanceSource)return null;
+ try{
+  const source=new zxing.RGBLuminanceSource(gray,width,height);
+  const binary=new zxing.BinaryBitmap(new zxing.HybridBinarizer(source));
+  const qr=new zxing.QRCodeReader().decode(binary);
+  return {data:qr.getText()};
+ }catch{return null}
+}
+function entryQrLocalThreshold(gray,width,height){
+ const stride=width+1, integral=new Uint32Array(stride*(height+1)), binary=new Uint8Array(width*height);
+ const radius=Math.max(3,Math.round(Math.min(width,height)/35));
+ for(let y=0;y<height;y++)for(let x=0,sum=0;x<width;x++){
+  sum+=gray[y*width+x];
+  integral[(y+1)*stride+x+1]=integral[y*stride+x+1]+sum;
+ }
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const l=Math.max(0,x-radius),t=Math.max(0,y-radius),r=Math.min(width,x+radius+1),b=Math.min(height,y+radius+1);
+  const mean=(integral[b*stride+r]-integral[t*stride+r]-integral[b*stride+l]+integral[t*stride+l])/((r-l)*(b-t));
+  binary[y*width+x]=gray[y*width+x]<mean-3?0:255;
+ }
+ return binary;
+}
+function entryQrReadPixels(rgba,width,height,{enhanced=false,alternate=false,jsqr,zxing}){
+ if(!enhanced)return jsqr?.(rgba,width,height,{inversionAttempts:"attemptBoth"})||null;
+ const gray=entryQrContrast(rgba,width,height);
+ const prepared=new Uint8ClampedArray(width*height*4);
+ function readEnhanced(data){
+  for(let i=0,j=0;i<data.length;i++,j+=4){
+   prepared[j]=prepared[j+1]=prepared[j+2]=data[i];
+   prepared[j+3]=255;
+  }
+  return jsqr?.(prepared,width,height,{inversionAttempts:"attemptBoth"})||null;
+ }
+ const first=readEnhanced(gray)||(alternate?entryQrZxing(gray,width,height,zxing):null);
+ if(first)return first;
+ const local=entryQrLocalThreshold(gray,width,height);
+ return readEnhanced(local)||(alternate?entryQrZxing(local,width,height,zxing):null);
+}
+function entryQrReadVideo(enhanced){
+ const vr=qrVideo.getBoundingClientRect(),fr=document.querySelector("#scan .scan-frame").getBoundingClientRect();
+ const w=qrVideo.videoWidth,h=qrVideo.videoHeight;
+ const scale=Math.max(vr.width/w,vr.height/h);
+ if(!Number.isFinite(scale)||scale<=0)throw Error("カメラ映像を準備しています。");
+ const left=vr.left+(vr.width-w*scale)/2,top=vr.top+(vr.height-h*scale)/2;
+ const x=Math.max(0,Math.ceil((fr.left+3-left)/scale)),y=Math.max(0,Math.ceil((fr.top+3-top)/scale));
+ const right=Math.min(w,Math.floor((fr.right-3-left)/scale)),bottom=Math.min(h,Math.floor((fr.bottom-3-top)/scale));
+ if(right<=x||bottom<=y)throw Error("撮影枠を確認してください。");
+ return decodeEntryQrFrame({x,y,right,bottom,w,h},(left,top,endX,endY)=>{
+  const width=endX-left,height=endY-top, ratio=enhanced?Math.min(2,768/Math.max(width,height)):1;
+  qrCanvas.width=Math.max(1,Math.round(width*ratio));qrCanvas.height=Math.max(1,Math.round(height*ratio));
+  qrContext.drawImage(qrVideo,left,top,width,height,0,0,qrCanvas.width,qrCanvas.height);
+  // ZXing has no outer corners; limit it to the original frame, never the expanded crop.
+  const exact=left===x&&top===y&&endX===right&&endY===bottom;
+  const result=entryQrReadPixels(qrContext.getImageData(0,0,qrCanvas.width,qrCanvas.height).data,qrCanvas.width,qrCanvas.height,
+   {enhanced,alternate:enhanced&&exact,jsqr:window.jsQR,zxing:window.ZXing});
+  if(!result?.location||ratio===1)return result;
+  const location={};
+  for(const k of ["topLeftCorner","topRightCorner","bottomLeftCorner","bottomRightCorner"]){
+   const point=result.location[k];
+   if(point)location[k]={x:point.x*width/qrCanvas.width,y:point.y*height/qrCanvas.height};
+  }
+  return {data:result.data,location};
+ });
+}
+async function captureEntryQr(){
+ if(qrBusy||!qrStream)return;
+ if(!qrVideo.videoWidth||!qrVideo.videoHeight){qrMessage.textContent="カメラ映像を準備しています。少し待って撮影してください。";return}
+ const generation=qrGeneration;
  qrBusy=true;qrCapture.disabled=true;
  try{
-  if(typeof window.jsQR!=="function")throw Error("QR読み取り機能を読み込めません。再読み込みしてください。");
-  const vr=qrVideo.getBoundingClientRect(),fr=document.querySelector("#scan .scan-frame").getBoundingClientRect();
-  const w=qrVideo.videoWidth,h=qrVideo.videoHeight;
-  const scale=Math.max(vr.width/w,vr.height/h);
-  if(!Number.isFinite(scale)||scale<=0)throw Error("カメラ映像を準備しています。");
-  const left=vr.left+(vr.width-w*scale)/2,top=vr.top+(vr.height-h*scale)/2;
-  const x=Math.max(0,Math.ceil((fr.left+3-left)/scale)),y=Math.max(0,Math.ceil((fr.top+3-top)/scale));
-  const right=Math.min(w,Math.floor((fr.right-3-left)/scale)),bottom=Math.min(h,Math.floor((fr.bottom-3-top)/scale));
-  if(right<=x||bottom<=y)throw Error("撮影枠を確認してください。");
-  const result=decodeEntryQrFrame({x,y,right,bottom,w,h},(left,top,endX,endY)=>{
-   qrCanvas.width=endX-left;qrCanvas.height=endY-top;
-   qrContext.drawImage(qrVideo,left,top,qrCanvas.width,qrCanvas.height,0,0,qrCanvas.width,qrCanvas.height);
-   return window.jsQR(qrContext.getImageData(0,0,qrCanvas.width,qrCanvas.height).data,qrCanvas.width,qrCanvas.height,{inversionAttempts:"attemptBoth"});
-  });
-  if(!result)throw Error("読み取れませんでした。QRコードの周りの白い余白ごと、1つだけ枠内に入れて撮影してください。");
+  if(typeof window.jsQR!=="function"&&!window.ZXing?.QRCodeReader)throw Error("QR読み取り機能を読み込めません。再読み込みしてください。");
+  let result=entryQrReadVideo(false);
+  if(!result){
+   qrMessage.textContent="読み取り中…";
+   await new Promise(resolve=>setTimeout(resolve,110));
+   if(generation!==qrGeneration||!qrStream)return;
+   result=entryQrReadVideo(true);
+  }
+  if(!result)throw Error("読み取れませんでした。少し離してピントを合わせ、QRを1つだけ白い余白ごと枠内に入れてください。読めないときはiPhone標準カメラのリンクから登録できます。");
   const {mode,shelf}=parseEntryQr(result.data);
   stopQrCamera();
   resetEntryFields();
@@ -605,8 +686,8 @@ function captureEntryQr(){
   document.getElementById("entryForm").dataset.mode=mode;
   document.getElementById("entryOperator").textContent=operatorName();
   showScreen("entry");
- }catch(error){qrMessage.textContent=error.message||"読み取れませんでした。再撮影してください。";}
- finally{qrBusy=false;qrCapture.disabled=!qrStream;}
+ }catch(error){if(generation===qrGeneration)qrMessage.textContent=error.message||"読み取れませんでした。再撮影してください。";}
+ finally{if(generation===qrGeneration){qrBusy=false;qrCapture.disabled=!qrStream;}}
 }
 qrCapture.addEventListener("click",captureEntryQr);
 document.getElementById("startQrButton").addEventListener("click",startQrCamera);
