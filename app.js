@@ -451,11 +451,15 @@ document.querySelectorAll("[data-screen]").forEach(button=>button.addEventListen
 const operatorName=()=>sessionStorage.getItem("tanashitaOperator")||"";
 
 function setOperatorName(name){sessionStorage.setItem("tanashitaOperator",name);document.getElementById("activeUserName").textContent=name;document.getElementById("entryOperator").textContent=name}
+function hasEntryDraft(){
+ const qty=document.getElementById("entryQty");
+ return Boolean(document.getElementById("entryPos").value.trim()||document.getElementById("entryProductName").value.trim()||qty.value.trim()||qty.validity.badInput);
+}
 function confirmDiscardEntry(){
  const form=document.getElementById("entryForm");
  if(window.hasPendingStockEntry?.()){
   if(!window.confirm("保存結果がまだ確認できていない登録があります。画面を戻っても登録の確認情報は保持されます。戻りますか？"))return false;
- }else if(document.getElementById("entryPos").value.trim()||document.getElementById("entryProductName").value.trim()||form.elements.qty.value.trim()||form.elements.qty.validity.badInput){
+ }else if(hasEntryDraft()){
   if(!window.confirm("途中まで入力した内容は破棄されます。登録せずに戻りますか？"))return false;
  }
  stopBarcodeScanner("entry");
@@ -473,6 +477,36 @@ function confirmDiscardEntry(){
 function resetEntryFields(){
  const f=document.getElementById("entryForm");f.reset();
  document.getElementById("entryBarcodeMessage").textContent="";
+}
+function entryChangeBlocked(){
+ if(window.stockBusy||window.pickingBusy)return true;
+ if(!window.hasPendingStockEntry?.())return false;
+ document.getElementById("entryMessage").textContent="保存結果が未確認です。未確認の登録を先に再確認してください。";
+ return true;
+}
+document.getElementById("entryClearButton").addEventListener("click",()=>{
+ if(entryChangeBlocked())return;
+ const shelf=document.getElementById("entryShelf"),number=shelf.value;
+ stopBarcodeScanner("entry");
+ resetEntryFields();
+ shelf.value=number;
+ document.getElementById("entryMessage").textContent="入力をクリアしました。棚番号はそのままです。";
+});
+document.getElementById("entryDoneButton").addEventListener("click",()=>{
+ if(entryChangeBlocked()||!confirmDiscardEntry())return;
+ if(screenHistory.at(-1)==="scan")screenHistory.pop();
+ showScreen("scan",{remember:false});
+ void startQrCamera();
+});
+function revealEntryQuantity(){
+ const qty=document.getElementById("entryQty");
+ // A successful decode hides the camera first. Wait for the smaller layout
+ // before scrolling. Some iPhones require a tap to show the numeric keypad.
+ requestAnimationFrame(()=>{
+  if(!document.getElementById("entry").classList.contains("active")||qty.disabled||!document.getElementById("entryPos").value)return;
+  qty.focus({preventScroll:true});
+  qty.closest("label").scrollIntoView({block:"center",behavior:"auto"});
+ });
 }
 function openEntryFromUrl(){
  const params=new URLSearchParams(window.location.search);
@@ -639,7 +673,8 @@ async function captureBarcodeFor(kind){
   let code=raw;
   if(/^\d{12}$/.test(code))code="0"+code;
   if(!/^\d{13}$/.test(code)){s.message.textContent="13桁のPOSバーコードを読み取ってください。";return}
-  s.onResult(code);s.message.textContent="読み取り成功："+code;stopBarcodeScanner(kind);
+  s.onResult(code);if(kind!=="entry")s.message.textContent="読み取り成功："+code;stopBarcodeScanner(kind);
+  if(kind==="entry")revealEntryQuantity();
  }catch(e){if(generation===s.generation){s.message.textContent="読み取りに失敗しました。位置や明るさを調整して再撮影してください。";console.error(e)}}
  finally{if(generation===s.generation){s.busy=false;s.capture.disabled=false;s.capture.textContent="撮影"}}
 }
@@ -666,7 +701,7 @@ createBarcodeScanner("entry",{start:"startEntryBarcodeButton",video:"entryBarcod
  document.getElementById("entryPos").value=code;
  const product=productCatalog[code];
  document.getElementById("entryProductName").value=product?.name||"";
- document.getElementById("entryBarcodeMessage").textContent=product?"商品を読み取りました："+product.name:"バーコードを読み取りました。商品名を確認してください。";
+ document.getElementById("entryBarcodeMessage").textContent=product?"商品を読み取りました："+product.name:"バーコードを読み取りました。商品マスタにない場合は登録できません。POSを確認してください。";
 });
 createBarcodeScanner("product",{start:"startBarcodeButton",video:"barcodeVideo",camera:"productBarcodeCamera",actions:"productBarcodeActions",message:"barcodeMessage",capture:"captureProductBarcodeButton",clear:"clearProductBarcodeButton"},code=>{
  document.getElementById("productPosQuery").value=code;
