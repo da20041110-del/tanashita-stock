@@ -451,11 +451,15 @@ document.querySelectorAll("[data-screen]").forEach(button=>button.addEventListen
 const operatorName=()=>sessionStorage.getItem("tanashitaOperator")||"";
 
 function setOperatorName(name){sessionStorage.setItem("tanashitaOperator",name);document.getElementById("activeUserName").textContent=name;document.getElementById("entryOperator").textContent=name}
+function hasEntryDraft(){
+ const qty=document.getElementById("entryQty");
+ return Boolean(document.getElementById("entryPos").value.trim()||document.getElementById("entryProductName").value.trim()||qty.value.trim()||qty.validity.badInput);
+}
 function confirmDiscardEntry(){
  const form=document.getElementById("entryForm");
  if(window.hasPendingStockEntry?.()){
   if(!window.confirm("保存結果がまだ確認できていない登録があります。画面を戻っても登録の確認情報は保持されます。戻りますか？"))return false;
- }else if(document.getElementById("entryPos").value.trim()||document.getElementById("entryProductName").value.trim()||form.elements.qty.value.trim()||form.elements.qty.validity.badInput){
+ }else if(hasEntryDraft()){
   if(!window.confirm("途中まで入力した内容は破棄されます。登録せずに戻りますか？"))return false;
  }
  stopBarcodeScanner("entry");
@@ -473,6 +477,36 @@ function confirmDiscardEntry(){
 function resetEntryFields(){
  const f=document.getElementById("entryForm");f.reset();
  document.getElementById("entryBarcodeMessage").textContent="";
+}
+function entryChangeBlocked(){
+ if(window.stockBusy||window.pickingBusy)return true;
+ if(!window.hasPendingStockEntry?.())return false;
+ document.getElementById("entryMessage").textContent="保存結果が未確認です。未確認の登録を先に再確認してください。";
+ return true;
+}
+document.getElementById("entryClearButton").addEventListener("click",()=>{
+ if(entryChangeBlocked())return;
+ const shelf=document.getElementById("entryShelf"),number=shelf.value;
+ stopBarcodeScanner("entry");
+ resetEntryFields();
+ shelf.value=number;
+ document.getElementById("entryMessage").textContent="入力をクリアしました。棚番号はそのままです。";
+});
+document.getElementById("entryDoneButton").addEventListener("click",()=>{
+ if(entryChangeBlocked()||!confirmDiscardEntry())return;
+ if(screenHistory.at(-1)==="scan")screenHistory.pop();
+ showScreen("scan",{remember:false});
+ void startQrCamera();
+});
+function revealEntryQuantity(){
+ const qty=document.getElementById("entryQty");
+ // A successful decode hides the camera first. Wait for the smaller layout
+ // before scrolling. Some iPhones require a tap to show the numeric keypad.
+ requestAnimationFrame(()=>{
+  if(!document.getElementById("entry").classList.contains("active")||qty.disabled||!document.getElementById("entryPos").value)return;
+  qty.focus({preventScroll:true});
+  qty.closest("label").scrollIntoView({block:"center",behavior:"auto"});
+ });
 }
 function openEntryFromUrl(){
  const params=new URLSearchParams(window.location.search);
@@ -524,6 +558,23 @@ function parseEntryQr(value){
  if(url.origin!==location.origin||path(url.pathname)!==path(location.pathname)||modes.length!==1||shelves.length!==1||!["in","out"].includes(mode)||!/^(0[1-9]|[1-7][0-9])$/.test(shelf||""))throw Error("入出庫用のQRコードではありません。");
  return {mode,shelf};
 }
+function decodeEntryQrFrame({x,y,right,bottom,w,h},readCrop){
+ const result=readCrop(x,y,right,bottom);
+ if(result)return result;
+ // Retry with the surrounding white margin, but don't accept the next QR on the sheet.
+ const pad=Math.ceil(Math.min(right-x,bottom-y)/6);
+ const left=Math.max(0,x-pad),top=Math.max(0,y-pad);
+ const expanded=readCrop(left,top,Math.min(w,right+pad),Math.min(h,bottom+pad));
+ if(!expanded?.location)return null;
+ const points=["topLeftCorner","topRightCorner","bottomLeftCorner","bottomRightCorner"].map(k=>expanded.location[k]);
+ if(points.some(p=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)))return null;
+ const xs=points.map(p=>p.x+left),ys=points.map(p=>p.y+top);
+ const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+ const toleranceX=(right-x)*.08,toleranceY=(bottom-y)*.08;
+ if((minX+maxX)/2<x||(minX+maxX)/2>right||(minY+maxY)/2<y||(minY+maxY)/2>bottom||
+    minX<x-toleranceX||maxX>right+toleranceX||minY<y-toleranceY||maxY>bottom+toleranceY)return null;
+ return expanded;
+}
 function captureEntryQr(){
  if(qrBusy||!qrStream||!qrVideo.videoWidth||!qrVideo.videoHeight)return;
  qrBusy=true;qrCapture.disabled=true;
@@ -537,10 +588,12 @@ function captureEntryQr(){
   const x=Math.max(0,Math.ceil((fr.left+3-left)/scale)),y=Math.max(0,Math.ceil((fr.top+3-top)/scale));
   const right=Math.min(w,Math.floor((fr.right-3-left)/scale)),bottom=Math.min(h,Math.floor((fr.bottom-3-top)/scale));
   if(right<=x||bottom<=y)throw Error("撮影枠を確認してください。");
-  qrCanvas.width=right-x;qrCanvas.height=bottom-y;
-  qrContext.drawImage(qrVideo,x,y,right-x,bottom-y,0,0,qrCanvas.width,qrCanvas.height);
-  const result=window.jsQR(qrContext.getImageData(0,0,qrCanvas.width,qrCanvas.height).data,qrCanvas.width,qrCanvas.height,{inversionAttempts:"attemptBoth"});
-  if(!result)throw Error("読み取れませんでした。QRコード1つを枠内に収めて再撮影してください。");
+  const result=decodeEntryQrFrame({x,y,right,bottom,w,h},(left,top,endX,endY)=>{
+   qrCanvas.width=endX-left;qrCanvas.height=endY-top;
+   qrContext.drawImage(qrVideo,left,top,qrCanvas.width,qrCanvas.height,0,0,qrCanvas.width,qrCanvas.height);
+   return window.jsQR(qrContext.getImageData(0,0,qrCanvas.width,qrCanvas.height).data,qrCanvas.width,qrCanvas.height,{inversionAttempts:"attemptBoth"});
+  });
+  if(!result)throw Error("読み取れませんでした。QRコードの周りの白い余白ごと、1つだけ枠内に入れて撮影してください。");
   const {mode,shelf}=parseEntryQr(result.data);
   stopQrCamera();
   resetEntryFields();
@@ -639,7 +692,8 @@ async function captureBarcodeFor(kind){
   let code=raw;
   if(/^\d{12}$/.test(code))code="0"+code;
   if(!/^\d{13}$/.test(code)){s.message.textContent="13桁のPOSバーコードを読み取ってください。";return}
-  s.onResult(code);s.message.textContent="読み取り成功："+code;stopBarcodeScanner(kind);
+  s.onResult(code);if(kind!=="entry")s.message.textContent="読み取り成功："+code;stopBarcodeScanner(kind);
+  if(kind==="entry")revealEntryQuantity();
  }catch(e){if(generation===s.generation){s.message.textContent="読み取りに失敗しました。位置や明るさを調整して再撮影してください。";console.error(e)}}
  finally{if(generation===s.generation){s.busy=false;s.capture.disabled=false;s.capture.textContent="撮影"}}
 }
@@ -666,7 +720,7 @@ createBarcodeScanner("entry",{start:"startEntryBarcodeButton",video:"entryBarcod
  document.getElementById("entryPos").value=code;
  const product=productCatalog[code];
  document.getElementById("entryProductName").value=product?.name||"";
- document.getElementById("entryBarcodeMessage").textContent=product?"商品を読み取りました："+product.name:"バーコードを読み取りました。商品名を確認してください。";
+ document.getElementById("entryBarcodeMessage").textContent=product?"商品を読み取りました："+product.name:"バーコードを読み取りました。商品マスタにない場合は登録できません。POSを確認してください。";
 });
 createBarcodeScanner("product",{start:"startBarcodeButton",video:"barcodeVideo",camera:"productBarcodeCamera",actions:"productBarcodeActions",message:"barcodeMessage",capture:"captureProductBarcodeButton",clear:"clearProductBarcodeButton"},code=>{
  document.getElementById("productPosQuery").value=code;

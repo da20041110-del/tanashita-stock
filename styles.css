@@ -186,3 +186,11 @@
 #popCapture{width:100%;min-height:52px;margin:8px 0 max(8px,env(safe-area-inset-bottom));border-radius:12px;background:#76563f;color:white;font-size:18px;font-weight:700}
 #popCapture:disabled{opacity:.6}
 #popText{display:block;width:100%;font:inherit;font-size:16px;resize:vertical}
+
+/* 入出庫: 数量入力と次の棚への操作 */
+.entry-quantity{scroll-margin-top:84px;scroll-margin-bottom:24px}
+#entryQty:focus{outline:2px solid #76563f;outline-offset:2px}
+.entry-finish-actions{display:grid;gap:8px}
+.entry-finish-actions button{min-height:48px;margin:0}
+.entry-finish-actions .entry-done{background:#f1e8e0;border-color:#b89f8c;color:#513d2f;font-weight:750}
+.entry-done-hint{margin:0}
