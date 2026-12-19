@@ -332,6 +332,20 @@ Object.entries(mapPositions).forEach(([number,[x,y]])=>{
 });
 
 const mapViewport=document.getElementById("mapViewport");
+const mapJump=document.getElementById("mapJump");
+fillShelfSelect(mapJump);
+mapJump.addEventListener("change",()=>{
+ const id=mapJump.value;
+ const reading=document.getElementById("mapReading");
+ reading.replaceChildren();
+ if(!id){fitMap();return}
+ const [x,y]=mapPositions[id];
+ setMapWidth(1900,false);
+ mapViewport.scrollLeft=shelfMap.clientWidth*x/100-mapViewport.clientWidth/2;
+ mapViewport.scrollTop=shelfMap.clientHeight*y/100-mapViewport.clientHeight/2;
+ const button=Array.from(shelfMap.querySelectorAll(".map-shelf")).find(b=>b.textContent===id);
+ reading.textContent=button.title||"No."+id;
+});
 let mapWidth=1440;
 let mapViewSaved=null;
 function mapFitWidth(){
@@ -341,6 +355,8 @@ function mapFitWidth(){
  return Math.max(1,Math.floor(Math.min(availableWidth,availableHeight*1556/952)));
 }
 function fitMap(){
+ mapJump.value="";
+ document.getElementById("mapReading").replaceChildren();
  setMapWidth(mapFitWidth(),false);
  mapViewport.scrollLeft=0;
  mapViewport.scrollTop=0;
@@ -351,6 +367,7 @@ function setMapWidth(width,keepCenter=true){
  const centerX=(mapViewport.scrollLeft+mapViewport.clientWidth/2)/oldWidth;
  const centerY=(mapViewport.scrollTop+mapViewport.clientHeight/2)/oldHeight;
  mapWidth=Math.max(mapFitWidth(),Math.min(2400,Math.round(width)));
+ shelfMap.classList.toggle("compact",mapWidth<760);
  shelfMap.style.width=mapWidth+"px";
  shelfMap.style.setProperty("--map-font",Math.max(6,Math.round(mapWidth/100))+"px");
  document.getElementById("mapZoomLevel").textContent=Math.round(mapWidth/1440*100)+"%";
