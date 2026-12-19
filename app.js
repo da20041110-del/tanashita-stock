@@ -531,14 +531,19 @@ let qrStream=null,qrGeneration=0,qrBusy=false;
 const qrCanvas=document.createElement("canvas"),qrContext=qrCanvas.getContext("2d",{willReadFrequently:true});
 const qrVideo=document.getElementById("qrVideo"),qrCapture=document.getElementById("captureQrButton"),qrMessage=document.getElementById("cameraMessage");
 const qrPreview=qrVideo.parentElement;
-function entryQrVideoPlacement(width,height,w,h){
+function entryQrVideoPlacement(width,height,w,h,wide=false){
  if(![width,height,w,h].every(n=>Number.isFinite(n)&&n>0))return null;
- const scale=Math.min(width/w,height/h);
+ // Size the actual video element in its native aspect ratio, then use
+ // the same rectangle for cropping. The wrapper clips the overflow.
+ const scale=(wide?Math.min:Math.max)(width/w,height/h);
  return {width:w*scale,height:h*scale,left:(width-w*scale)/2,top:(height-h*scale)/2};
 }
 function layoutQrVideo(){
+ if(!qrVideo.videoWidth||!qrVideo.videoHeight)return false;
+ const landscape=qrVideo.videoWidth>=qrVideo.videoHeight;
+ qrPreview.classList.toggle("qr-landscape",landscape);
  const rect=qrPreview.getBoundingClientRect();
- const placement=entryQrVideoPlacement(rect.width,rect.height,qrVideo.videoWidth,qrVideo.videoHeight);
+ const placement=entryQrVideoPlacement(rect.width,rect.height,qrVideo.videoWidth,qrVideo.videoHeight,landscape||qrPreview.classList.contains("qr-wide"));
  if(!placement)return false;
  for(const key of ["width","height","left","top"]){
   const value=placement[key]+"px";
@@ -551,7 +556,7 @@ if(typeof ResizeObserver==="function")new ResizeObserver(layoutQrVideo).observe(
 else window.addEventListener("resize",layoutQrVideo);
 function entryQrFrameBounds(vr,fr,w,h){
  if(![vr.width,vr.height,w,h].every(n=>Number.isFinite(n)&&n>0))return null;
- // Sample the exact rectangle shown on screen, excluding any black side bars.
+ // Translate the on-screen guide back to full-resolution camera pixels.
  const sx=vr.width/w,sy=vr.height/h;
  const x=Math.max(0,Math.ceil((fr.left+3-vr.left)/sx)),y=Math.max(0,Math.ceil((fr.top+3-vr.top)/sy));
  const right=Math.min(w,Math.floor((fr.right-3-vr.left)/sx)),bottom=Math.min(h,Math.floor((fr.bottom-3-vr.top)/sy));
@@ -749,7 +754,7 @@ async function captureEntryQr(){
    if(generation!==qrGeneration||!qrStream)return;
    result=entryQrReadVideo(true);
   }
-  if(!result)throw Error("読み取れませんでした。少し離してピントを合わせ、QRを1つだけ白い余白ごと枠内に入れてください。読めないときはiPhone標準カメラのリンクから登録できます。");
+  if(!result)throw Error("読み取れませんでした。QRを1つだけ白い余白ごと枠内に入れてください。近くで全体が入らないときは「近距離用：全体を映す」を試してください。");
   const {mode,shelf}=parseEntryQr(result.data);
   stopQrCamera();
   resetEntryFields();
@@ -766,6 +771,16 @@ async function captureEntryQr(){
 }
 qrCapture.addEventListener("click",captureEntryQr);
 document.getElementById("startQrButton").addEventListener("click",startQrCamera);
+const qrViewToggle=document.getElementById("qrViewToggle");
+qrViewToggle?.addEventListener("click",()=>{
+ if(qrBusy||!qrStream)return;
+ const wide=qrPreview.classList.toggle("qr-wide");
+ qrViewToggle.textContent=wide?"画面いっぱいに戻す":"近距離用：全体を映す";
+ qrViewToggle.setAttribute("aria-pressed",String(wide));
+ showQrReady(null);
+ layoutQrVideo();
+ qrMessage.textContent=wide?"全体表示。QRを1つだけ枠内に合わせて撮影してください。":"黄色の枠はQR認識の合図です。枠に合わせて撮影してください。";
+});
 document.getElementById("stopCameraButton").addEventListener("click",()=>{stopQrCamera();goBack()});
 window.addEventListener("pagehide",stopQrCamera);
 const barcodeScanners={};

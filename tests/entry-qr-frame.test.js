@@ -65,13 +65,19 @@ test('retry is bounded; closing the scan ignores an in-flight retry',async()=>{
 
 const placement=vm.runInNewContext(src.slice(src.indexOf('function entryQrVideoPlacement'),src.indexOf('function layoutQrVideo'))+'\nentryQrVideoPlacement');
 const bounds=vm.runInNewContext(src.slice(src.indexOf('function entryQrFrameBounds'),src.indexOf('let qrPreviewTimer'))+'\nentryQrFrameBounds');
-test('portrait video uses its centered visible rectangle, not the outer black bars',()=>{
- const fit=placement(530,397,298,397);
- assert.deepEqual({...fit},{width:298,height:397,left:116,top:0});
- const crop=bounds({...fit,left:fit.left+36,top:fit.top+465},{left:150,top:513,right:452,bottom:814},298,397);
- assert.deepEqual({...crop},{x:1,y:51,right:297,bottom:346,w:298,h:397});
- // The complete right-of-center QR seen at x 264–436 fits in the sampled pixels.
- assert.ok(crop.x<=264-152&&crop.right>=436-152);
+test('9:16 video fills the square at its native ratio; the guide maps only to the visible crop',()=>{
+ const fit=placement(530,530,224,397);
+ assert.equal(fit.width,530);
+ assert.ok(fit.height>530&&fit.top<0);
+ assert.equal(fit.left,0);
+ assert.ok(Math.abs(fit.width/fit.height-224/397)<1e-10);
+ const crop=bounds({...fit,left:fit.left+36,top:fit.top+465},{left:62.5,top:491.5,right:539.5,bottom:968.5},224,397);
+ assert.deepEqual({...crop},{x:13,y:99,right:211,bottom:298,w:224,h:397});
+});
+test('square frame accepts a large QR without scaling its physical reading size',()=>{
+ const fit=placement(530,530,298,397);
+ const crop=bounds({...fit,left:fit.left+36,top:fit.top+465},{left:62.5,top:491.5,right:539.5,bottom:968.5},298,397);
+ assert.deepEqual({...crop},{x:17,y:67,right:281,bottom:330,w:298,h:397});
 });
 test('landscape camera and resized viewport map to the visible rectangle',()=>{
  const fit=placement(530,397,1060,794);
@@ -112,4 +118,11 @@ test('focused crops remain inside the guide and reject different shelf or direct
   const hit=tiles(box,(x,y,r,b)=>{assert.ok(x>=box.x&&y>=box.y&&r<=box.right&&b<=box.bottom);return results[n]?{data:results[n++]}:(n++,null);},parse);
   assert.equal(hit?.data,results[1]?undefined:'in:29');
  }
+});
+
+test('close view preserves all portrait camera pixels and uses the original wide guide',()=>{
+ const fit=placement(530,397,298,397,true);
+ assert.deepEqual({...fit},{width:298,height:397,left:116,top:0});
+ const crop=bounds({...fit,left:fit.left+36,top:fit.top+465},{left:150,top:513,right:452,bottom:814},298,397);
+ assert.deepEqual({...crop},{x:1,y:51,right:297,bottom:346,w:298,h:397});
 });
