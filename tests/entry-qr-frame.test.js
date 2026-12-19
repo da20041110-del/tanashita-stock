@@ -101,3 +101,15 @@ test('cached older page without a yellow badge still supports opening and closin
  const run=vm.runInContext(src.slice(start,end)+'\n({startQrReadyPreview,showQrReady})',context);
  assert.doesNotThrow(()=>{run.startQrReadyPreview(9);run.showQrReady(null)});
 });
+
+test('focused crops remain inside the guide and reject different shelf or direction',()=>{
+ const start=src.indexOf('function entryQrFocusedTiles'),end=src.indexOf('function entryQrReadVideo',start);
+ const tiles=vm.runInNewContext(src.slice(start,end)+'\nentryQrFocusedTiles');
+ const box={x:5,y:20,right:310,bottom:315};
+ const parse=id=>({mode:id.split(':')[0],shelf:id.split(':')[1]});
+ for(const results of [['in:29',null,'in:29'],['in:29','out:29','in:29'],['in:29','in:30',null]]){
+  let n=0;
+  const hit=tiles(box,(x,y,r,b)=>{assert.ok(x>=box.x&&y>=box.y&&r<=box.right&&b<=box.bottom);return results[n]?{data:results[n++]}:(n++,null);},parse);
+  assert.equal(hit?.data,results[1]?undefined:'in:29');
+ }
+});

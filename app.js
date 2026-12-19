@@ -685,20 +685,40 @@ function entryQrReadPixels(rgba,width,height,{enhanced=false,alternate=false,jsq
  const local=entryQrLocalThreshold(gray,width,height);
  return readEnhanced(local)||(alternate?entryQrZxing(local,width,height,zxing):null);
 }
+function entryQrFocusedTiles({x,y,right,bottom},readTile,parse){
+ const width=right-x,height=bottom-y;
+ if(Math.min(width,height)<96)return null;
+ const dx=Math.round(width*.145),dy=Math.round(height*.10);
+ const hits=new Map();
+ for(const tile of [[x+dx,y+dy,right,bottom-dy],[x,y+dy,right-dx,bottom-dy],[x+Math.round(dx/2),y+dy,right-Math.round(dx/2),bottom-dy]]){
+  const result=readTile(...tile);
+  if(!result)continue;
+  try{
+   const {mode,shelf}=parse(result.data);
+   hits.set(mode+":"+shelf,result);
+   if(hits.size>1)return null;
+  }catch{}
+ }
+ return hits.size===1?hits.values().next().value:null;
+}
 function entryQrReadVideo(enhanced,preview=false){
  if(!layoutQrVideo())throw Error("カメラ映像を準備しています。");
  const bounds=entryQrFrameBounds(qrVideo.getBoundingClientRect(),document.querySelector("#scan .scan-frame").getBoundingClientRect(),qrVideo.videoWidth,qrVideo.videoHeight);
  if(!bounds)throw Error("撮影枠を確認してください。");
  const {x,y,right,bottom}=bounds;
- function readCrop(left,top,endX,endY){
+ function readCrop(left,top,endX,endY,focused=false){
   const width=endX-left,height=endY-top, maxSide=Math.max(width,height);
   const ratio=preview?Math.min(enhanced?2:1,560/maxSide):enhanced?Math.min(2,768/maxSide):1;
-  qrCanvas.width=Math.max(1,Math.round(width*ratio));qrCanvas.height=Math.max(1,Math.round(height*ratio));
+  const square=focused&&width/height>=.75&&width/height<=1.33;
+  qrCanvas.width=square?160:Math.max(1,Math.round(width*(focused?160/maxSide:ratio)));
+  qrCanvas.height=square?160:Math.max(1,Math.round(height*(focused?160/maxSide:ratio)));
+  qrContext.imageSmoothingEnabled=!focused;
   qrContext.drawImage(qrVideo,left,top,width,height,0,0,qrCanvas.width,qrCanvas.height);
   // ZXing has no outer corners; limit it to the original frame, never the expanded crop.
   const exact=left===x&&top===y&&endX===right&&endY===bottom;
-  const result=entryQrReadPixels(qrContext.getImageData(0,0,qrCanvas.width,qrCanvas.height).data,qrCanvas.width,qrCanvas.height,
-   {enhanced,alternate:enhanced&&exact,jsqr:window.jsQR,zxing:window.ZXing});
+  const rgba=qrContext.getImageData(0,0,qrCanvas.width,qrCanvas.height).data;
+  const result=(focused?entryQrReadPixels(rgba,qrCanvas.width,qrCanvas.height,{jsqr:window.jsQR}):null)||
+   entryQrReadPixels(rgba,qrCanvas.width,qrCanvas.height,{enhanced,alternate:enhanced&&(exact||focused),jsqr:window.jsQR,zxing:window.ZXing});
   if(!result?.location||ratio===1)return result;
   const location={};
   for(const k of ["topLeftCorner","topRightCorner","bottomLeftCorner","bottomRightCorner"]){
@@ -708,7 +728,11 @@ function entryQrReadVideo(enhanced,preview=false){
   return {data:result.data,location};
  }
  // A yellow preview never uses the padded area around the visible guide.
- return preview?readCrop(x,y,right,bottom):decodeEntryQrFrame(bounds,readCrop);
+ const result=preview?readCrop(x,y,right,bottom):decodeEntryQrFrame(bounds,readCrop);
+ if(result||!enhanced)return result;
+ // At close range the border and surrounding print can affect contrast.
+ // Inspect smaller crops entirely inside the guide and reject disagreement.
+ return entryQrFocusedTiles(bounds,(...rect)=>readCrop(...rect,true),parseEntryQr);
 }
 async function captureEntryQr(){
  if(qrBusy||!qrStream)return;
