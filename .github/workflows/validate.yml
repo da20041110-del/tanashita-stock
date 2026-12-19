@@ -19,6 +19,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -52,13 +54,39 @@ jobs:
         run: node -e "JSON.parse(require('node:fs').readFileSync('manifest.webmanifest', 'utf8'))"
 
       - name: Test stock validation and calculations
-        run: node --test tests/stock-core.test.js tests/product-catalog.test.js tests/update-core.test.js tests/admin-core.test.js tests/catalog-import-core.test.js tests/picking-core.test.js tests/picking-catalog.test.js tests/pop-name.test.js tests/pop-series.test.js
-
-      - name: Verify current catalog source and sitemap
-        run: node scripts/build-picking-catalog.mjs
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=()
+          for test in tests/*.test.js; do
+            [[ "$test" == tests/firestore.rules.test.js ]] || files+=("$test")
+          done
+          (( ${#files[@]} > 0 ))
+          node --test "${files[@]}"
 
       - name: Install isolated test dependencies
         run: npm install --no-audit --no-fund
 
       - name: Run Firestore Rules Emulator tests
         run: npm run test:rules
+
+
+      - name: Decide whether the PR changes catalog inputs or behavior
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=true
+          if [[ "$EVENT" == "pull_request" ]]; then
+            required="$(node scripts/release-scope.mjs "$BASE_SHA" "$GITHUB_SHA")"
+          fi
+          [[ "$required" == true || "$required" == false ]]
+          echo "catalog_required=$required" >> "$GITHUB_OUTPUT"
+
+      - name: Verify current catalog source and sitemap
+        if: steps.scope.outputs.catalog_required == 'true'
+        run: node scripts/build-picking-catalog.mjs
