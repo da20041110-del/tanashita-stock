@@ -560,6 +560,7 @@ function entryQrFrameBounds(vr,fr,w,h){
 let qrPreviewTimer=null;
 const qrReadyStatus=document.getElementById("qrReadyStatus");
 function showQrReady(target){
+ if(!qrReadyStatus)return; // tolerate the immediately preceding cached app shell
  const label=target?Number(target.shelf)+"番・"+(target.mode==="in"?"入庫":"出庫")+"を認識":"";
  if(label!==qrReadyStatus.textContent)qrReadyStatus.textContent=label;
  qrReadyStatus.hidden=!label;
@@ -567,6 +568,7 @@ function showQrReady(target){
 }
 function startQrReadyPreview(generation){
  clearInterval(qrPreviewTimer);
+ if(!qrReadyStatus)return;
  qrPreviewTimer=setInterval(()=>{
   if(generation!==qrGeneration||!qrStream||qrBusy)return;
   if(document.hidden){showQrReady(null);return}

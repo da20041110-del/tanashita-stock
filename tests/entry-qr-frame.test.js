@@ -95,3 +95,9 @@ test('yellow read confirmation only for the current valid visible QR, no navigat
  context.result={data:'29-in'};context.document.hidden=true;context.tick();assert.equal(context.yellow,false);
  context.document.hidden=false;context.qrGeneration++;context.tick();assert.equal(context.yellow,false);
 });
+test('cached older page without a yellow badge still supports opening and closing camera',()=>{
+ const start=src.indexOf('let qrPreviewTimer'),end=src.indexOf('function stopQrCamera',start);
+ const context=vm.createContext({document:{getElementById:()=>null},clearInterval(){},setInterval(){throw Error('no preview should start')}});
+ const run=vm.runInContext(src.slice(start,end)+'\n({startQrReadyPreview,showQrReady})',context);
+ assert.doesNotThrow(()=>{run.startQrReadyPreview(9);run.showQrReady(null)});
+});
