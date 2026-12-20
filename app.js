@@ -928,6 +928,11 @@ let catalogReady=false;
 const catalogStatus=document.getElementById("catalogStatus");
 const productResults=document.getElementById("productResults");
 function normalizeSearch(value){return String(value??"").normalize("NFKC").toLocaleLowerCase("ja").replace(/[\s　・･]/g,"")}
+function normalizeProductName(value){
+ return normalizeSearch(value).normalize("NFD")
+  .replace(/[\u30A1-\u30F6\u30FD-\u30FE]/gu,kana=>String.fromCharCode(kana.charCodeAt(0)-0x60))
+  .normalize("NFC");
+}
 async function loadProductCatalog(){
  try{
   const response=await fetch("./products.json",{cache:"no-cache"});
@@ -956,11 +961,11 @@ document.getElementById("searchProductButton").addEventListener("click",()=>{
  const mode=document.querySelector("[data-search-mode].active")?.dataset.searchMode;
  if(mode==="barcode"){catalogStatus.textContent="バーコードを撮影してください。";return}
  const raw=mode==="pos"?document.getElementById("productPosQuery").value:document.getElementById("productNameQuery").value;
- const value=normalizeSearch(raw);
+ const value=mode==="pos"?normalizeSearch(raw):normalizeProductName(raw);
  if(!value){catalogStatus.textContent="検索する値を入力してください。";return}
  if(!catalogReady){catalogStatus.textContent="商品マスタを読み込み中です。少し待って再検索してください。";return}
  if(mode==="pos"&&!/^\d{13}$/.test(value)){catalogStatus.textContent="POS番号は13桁で入力してください。";return}
- const matches=Object.entries(productCatalog).filter(([pos,product])=>mode==="pos"?pos.includes(value):normalizeSearch(product.name).includes(value)).slice(0,50);
+ const matches=Object.entries(productCatalog).filter(([pos,product])=>mode==="pos"?pos.includes(value):normalizeProductName(product.name).includes(value)).slice(0,50);
  window.clearProductStock?.();
  renderProductResults(matches);
  if(matches.length===1)selectProduct(matches[0][0]);
