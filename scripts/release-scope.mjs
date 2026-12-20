@@ -31,8 +31,34 @@ function catalogSurface(path,s){
  return null;
 }
 
+// This isolated change folds kana when comparing names already in products.json.
+// Compare complete files after reversing only the reviewed pure transform and UI labels.
+// Any other code, input, permissions, or release change keeps the live-feed check.
+const localNameFiles = ['app.js','index.html','sw.js','tests/product-name-search.test.js'];
+const kanaHelper = "function normalizeProductName(value){\n return normalizeSearch(value).normalize(\"NFD\")\n  .replace(/[\\u30A1-\\u30F6\\u30FD-\\u30FE]/gu,kana=>String.fromCharCode(kana.charCodeAt(0)-0x60))\n  .normalize(\"NFC\");\n}\n";
+function localNameSearchOnly(rows,read){
+ if(rows.length!==localNameFiles.length||!localNameFiles.every(path=>
+  rows.some(row=>row.path===path&&row.status===(path.startsWith('tests/')?'A':'M'))))return false;
+ const app=read('base','app.js');
+ const load='async function loadProductCatalog(){';
+ const value=' const value=normalizeSearch(raw);';
+ const match='normalizeSearch(product.name).includes(value)';
+ // An unexpected starting shape fails closed rather than masking a region of code.
+ if(![load,value,match].every(anchor=>app.split(anchor).length===2))return false;
+ if(app.replace(load,kanaHelper+load)
+   .replace(value,' const value=mode==="pos"?normalizeSearch(raw):normalizeProductName(raw);')
+   .replace(match,'normalizeProductName(product.name).includes(value)')!==read('head','app.js'))return false;
+ const oldJs='./app.js?v=entryqrsquare1',newJs='./app.js?v=name-kana1';
+ const label='placeholder="商品名の一部を入力"';
+ const html=read('base','index.html'),sw=read('base','sw.js');
+ if(html.split(oldJs).length!==2||html.split(label).length!==2||sw.split(oldJs).length!==2)return false;
+ return html.replace(oldJs,newJs).replace(label,'placeholder="例：ばすたおる"')===read('head','index.html')
+  &&sw.replace(oldJs,newJs)===read('head','sw.js');
+}
+
 export function needsCatalogCheck(rows,read){
  if(!rows.length)return true;
+ if(localNameSearchOnly(rows,read))return false;
  const policyOnly=rows.every(({path})=>policy.has(path));
  return rows.some(({status,path})=>{
   if(!['A','M'].includes(status))return true; // deletions, symlinks, renames etc. fail closed

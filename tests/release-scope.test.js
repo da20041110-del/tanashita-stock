@@ -23,3 +23,37 @@ test('eligible app entry QR code and version bump; catalog behavior changes are 
  assert.equal(needsCatalogCheck([row('index.html'),row('sw.js')],changed('./app.js?v=pick14','./app.js?v=entrytest')),false);
  assert.equal(needsCatalogCheck([row('sw.js')],changed('picking-current.json','another-feed.json')),true);
 });
+
+test('kana comparison alone is independent; all data, fetch, auth and workflow changes still require freshness',()=>{
+ const paths=[row('app.js'),row('index.html'),row('sw.js'),row('tests/product-name-search.test.js','A')];
+ const base={
+  'app.js':['async function loadProductCatalog(){','fetch("./products.json");','window.showProductStock?.(pos,name);',' const value=normalizeSearch(raw);','pos.includes(value):normalizeSearch(product.name).includes(value)'].join('\n'),
+  'index.html':'<input placeholder="商品名の一部を入力"><script src="./app.js?v=entryqrsquare1"></script><script src="./auth.js">',
+  'sw.js':'["./app.js?v=entryqrsquare1","./products.json"]'
+ };
+ const head={
+  'app.js':base['app.js'].replace('async function loadProductCatalog(){',"function normalizeProductName(value){\n return normalizeSearch(value).normalize(\"NFD\")\n  .replace(/[\\u30A1-\\u30F6\\u30FD-\\u30FE]/gu,kana=>String.fromCharCode(kana.charCodeAt(0)-0x60))\n  .normalize(\"NFC\");\n}\nasync function loadProductCatalog(){")
+   .replace(' const value=normalizeSearch(raw);',' const value=mode==="pos"?normalizeSearch(raw):normalizeProductName(raw);')
+   .replace('normalizeSearch(product.name).includes(value)','normalizeProductName(product.name).includes(value)'),
+  'index.html':base['index.html'].replace('./app.js?v=entryqrsquare1','./app.js?v=name-kana1').replace('placeholder="商品名の一部を入力"','placeholder="例：ばすたおる"'),
+  'sw.js':base['sw.js'].replace('./app.js?v=entryqrsquare1','./app.js?v=name-kana1')
+ };
+ const readDiff=(side,path)=>(side==='base'?base:head)[path];
+
+ assert.equal(needsCatalogCheck(paths,readDiff),false);
+ for(const extra of ['products.json','picking-core.js','firestore.rules','.github/workflows/deploy.yml']){
+  assert.equal(needsCatalogCheck([...paths,row(extra)],readDiff),true,extra);
+ }
+ for(const [path,old,next] of [
+  ['app.js','./products.json','./other.json'],
+  ['app.js','window.showProductStock?.','window.changeStock?.'],
+  ['app.js','kana.charCodeAt(0)-0x60','kana.charCodeAt(0)-0x61'],
+  ['app.js','pos.includes(value)','pos.startsWith(value)'],
+  ['index.html','./auth.js','./other-auth.js'],
+  ['sw.js','./products.json','./other.json']
+ ]){
+  const mutated=head[path].replace(old,next);
+  assert.notEqual(mutated,head[path]);
+  assert.equal(needsCatalogCheck(paths,(side,p)=>side==='head'&&p===path?mutated:readDiff(side,p)),true,old);
+ }
+});
