@@ -47,20 +47,51 @@ test('unavailable secondary reader does not alter normal QR detection',()=>{
  assert.equal(pixels.entryQrReadPixels(rgba,2,2,{jsqr:data=>{assert.equal(data,rgba);return hit}}),hit);
  assert.equal(pixels.entryQrReadPixels(rgba,2,2,{enhanced:true,alternate:true}),null);
 });
-test('retry is bounded; closing the scan ignores an in-flight retry',async()=>{
+function captureFixture(){
  const start=src.indexOf('async function captureEntryQr'),end=src.indexOf('qrCapture.addEventListener',start);
- const context=vm.createContext({window:{jsQR(){}},setTimeout(fn){context.retry=fn;},qrStream:{},qrGeneration:1,qrBusy:false,
-  qrVideo:{videoWidth:640,videoHeight:480},qrCapture:{},qrMessage:{},showQrReady(){},entryQrReadVideo(){context.attempts++;return null;},attempts:0});
- const capture=vm.runInContext(src.slice(start,end)+'\ncaptureEntryQr',context);
+ const nodes=new Map();
+ const context=vm.createContext({
+  document:{getElementById(id){if(!nodes.has(id))nodes.set(id,{dataset:{}});return nodes.get(id);}},
+  window:{jsQR(){}},setTimeout(fn,delay){context.retry=fn;context.delay=delay;},qrStream:{},qrGeneration:1,qrBusy:false,
+  qrVideo:{videoWidth:640,videoHeight:480},qrCapture:{},qrMessage:{},showQrReady(){},
+  entryQrReadVideo(...args){context.calls.push(args);return context.hits?.[context.calls.length-1]??null;},
+  parseEntryQr(data){if(data!=='valid29')throw Error('無効なQR');return {mode:'in',shelf:'29'};},
+  stopQrCamera(){context.qrGeneration++;context.qrStream=null;context.qrCapture.disabled=true;},
+  resetEntryFields(){},operatorName(){return 'test';},showScreen(screen){context.screen=screen;},
+  calls:[],nodes
+ });
+ return {context,capture:vm.runInContext(src.slice(start,end)+'\ncaptureEntryQr',context)};
+}
+test('burst is bounded; closing the scan ignores an in-flight retry',async()=>{
+ const {context,capture}=captureFixture();
  const a=capture();
- assert.equal(context.attempts,1);assert.equal(context.qrCapture.disabled,true);
- context.retry();await Promise.resolve();context.retry();await a;
- assert.equal(context.attempts,3);assert.match(context.qrMessage.textContent,/読み取れません/);
+ assert.deepEqual(context.calls,[[false]]);assert.equal(context.qrCapture.disabled,true);
+ assert.equal(context.delay,65);
+ for(let i=0;i<6;i++){context.retry();await Promise.resolve();}
+ await a;
+ assert.deepEqual(context.calls,[[false],[false,true,true],[false,true,true],[false,true,true],[false,true,true],[true],[true]]);
+ assert.match(context.qrMessage.textContent,/読み取れません/);
  const b=capture();
  context.qrGeneration++;context.qrStream=null;
  context.qrMessage.textContent='別画面';
  context.retry();await b;
- assert.equal(context.attempts,4);assert.equal(context.qrMessage.textContent,'別画面');
+ assert.equal(context.calls.length,8);assert.equal(context.qrMessage.textContent,'別画面');
+});
+test('captures a usable QR visible only briefly, without changing stock',async()=>{
+ const {context,capture}=captureFixture();
+ context.hits=[null,null,null,{data:'valid29'},null,null];
+ const a=capture(); const duplicate=capture(); await duplicate;
+ assert.deepEqual(context.calls,[[false]]);
+ for(let i=0;i<3;i++){context.retry();await Promise.resolve();}
+ await a;
+ assert.equal(context.calls.length,4);assert.equal(context.screen,'entry');
+ assert.equal(context.nodes.get('entryShelf').value,'29');
+ assert.equal(context.nodes.get('entryForm').dataset.mode,'in');
+});
+test('a foreign decoded payload cannot enter stock registration',async()=>{
+ const {context,capture}=captureFixture();
+ context.hits=[null,{data:'foreign'}];const a=capture();context.retry();await a;
+ assert.equal(context.screen,undefined);assert.match(context.qrMessage.textContent,/無効/);
 });
 
 const placement=vm.runInNewContext(src.slice(src.indexOf('function entryQrVideoPlacement'),src.indexOf('function layoutQrVideo'))+'\nentryQrVideoPlacement');

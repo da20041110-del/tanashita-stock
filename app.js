@@ -706,18 +706,19 @@ function entryQrFocusedTiles({x,y,right,bottom},readTile,parse){
  }
  return hits.size===1?hits.values().next().value:null;
 }
-function entryQrReadVideo(enhanced,preview=false){
+function entryQrReadVideo(enhanced,preview=false,quick=false){
  if(!layoutQrVideo())throw Error("カメラ映像を準備しています。");
  const bounds=entryQrFrameBounds(qrVideo.getBoundingClientRect(),document.querySelector("#scan .scan-frame").getBoundingClientRect(),qrVideo.videoWidth,qrVideo.videoHeight);
  if(!bounds)throw Error("撮影枠を確認してください。");
  const {x,y,right,bottom}=bounds;
  function readCrop(left,top,endX,endY,focused=false){
   const width=endX-left,height=endY-top, maxSide=Math.max(width,height);
-  const ratio=preview?Math.min(enhanced?2:1,560/maxSide):enhanced?Math.min(2,768/maxSide):1;
+  const ratio=quick?Math.min(1,160/maxSide):preview?Math.min(enhanced?2:1,560/maxSide):enhanced?Math.min(2,768/maxSide):1;
   const square=focused&&width/height>=.75&&width/height<=1.33;
   qrCanvas.width=square?160:Math.max(1,Math.round(width*(focused?160/maxSide:ratio)));
   qrCanvas.height=square?160:Math.max(1,Math.round(height*(focused?160/maxSide:ratio)));
-  qrContext.imageSmoothingEnabled=!focused;
+  qrContext.imageSmoothingEnabled=quick||!focused;
+  if(quick)qrContext.imageSmoothingQuality="high";
   qrContext.drawImage(qrVideo,left,top,width,height,0,0,qrCanvas.width,qrCanvas.height);
   // ZXing has no outer corners; limit it to the original frame, never the expanded crop.
   const exact=left===x&&top===y&&endX===right&&endY===bottom;
@@ -734,7 +735,7 @@ function entryQrReadVideo(enhanced,preview=false){
  }
  // A yellow preview never uses the padded area around the visible guide.
  const result=preview?readCrop(x,y,right,bottom):decodeEntryQrFrame(bounds,readCrop);
- if(result||!enhanced)return result;
+ if(result||(!enhanced&&!quick))return result;
  // At close range the border and surrounding print can affect contrast.
  // Inspect smaller crops entirely inside the guide and reject disagreement.
  return entryQrFocusedTiles(bounds,(...rect)=>readCrop(...rect,true),parseEntryQr);
@@ -747,12 +748,15 @@ async function captureEntryQr(){
  try{
   if(typeof window.jsQR!=="function"&&!window.ZXing?.QRCodeReader)throw Error("QR読み取り機能を読み込めません。再読み込みしてください。");
   let result=entryQrReadVideo(false);
-  if(!result)qrMessage.textContent="読み取り中… そのままお待ちください。";
-  for(const wait of [120,220]){
+  if(!result)qrMessage.textContent="読み取り中… 枠を合わせたままお待ちください。";
+  // Sample the exact guide several times while autofocus settles. These
+  // bounded, smaller reads avoid heavy enhancement between each frame.
+  // Do not reuse pre-shutter or previous camera frames.
+  for(const [wait,boost] of [[65,false],[65,false],[65,false],[65,false],[75,true],[160,true]]){
    if(result)break;
    await new Promise(resolve=>setTimeout(resolve,wait));
    if(generation!==qrGeneration||!qrStream)return;
-   result=entryQrReadVideo(true);
+   result=boost?entryQrReadVideo(true):entryQrReadVideo(false,true,true);
   }
   if(!result)throw Error("読み取れませんでした。QRを1つだけ白い余白ごと枠内に入れてください。近くで全体が入らないときは「近距離用：全体を映す」を試してください。");
   const {mode,shelf}=parseEntryQr(result.data);
