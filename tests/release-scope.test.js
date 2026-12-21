@@ -57,3 +57,12 @@ test('kana comparison alone is independent; all data, fetch, auth and workflow c
   assert.equal(needsCatalogCheck(paths,(side,p)=>side==='head'&&p===path?mutated:readDiff(side,p)),true,old);
  }
 });
+
+test('picking release is strict if the exact reviewed presentation diff is absent',()=>{
+ const paths=[row('auth.js'),row('index.html'),row('picking-ui.js'),row('sw.js'),row('tests/picking-add-latency.py','A')];
+ const arbitrary=(side,path)=>path.endsWith('.py')?'# arbitrary':read(side,path);
+ assert.equal(needsCatalogCheck(paths,arbitrary),true);
+ assert.equal(needsCatalogCheck(paths.map(entry=>entry.path==='picking-ui.js'?row(entry.path,'T'):entry),arbitrary),true);
+ for(const changed of ['picking-core.js','products.json','firestore.rules','stock-ui.js','.github/workflows/deploy.yml'])
+  assert.equal(needsCatalogCheck([...paths,row(changed)],arbitrary),true,changed);
+});

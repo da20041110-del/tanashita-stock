@@ -1,4 +1,5 @@
 import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 
 const policy = new Set(['.github/workflows/validate.yml','scripts/release-scope.mjs','tests/release-scope.test.js','docs/release-checks.md']);
@@ -56,9 +57,39 @@ function localNameSearchOnly(rows,read){
   &&sw.replace(oldJs,newJs)===read('head','sw.js');
 }
 
+
+// This exact patch changes when a local pending row is rendered, not the
+// live catalog code, Firestore transaction, security rules, or stock writes.
+// Do not extend the exception to other picking UI changes.
+const pickingFeedbackFiles = ['auth.js','index.html','picking-ui.js','sw.js','tests/picking-add-latency.py'];
+const pickingUiBefore = 'dea419eb383a63ae727416b71cf9cf2f17d5c28cd6b3c997260717a05c32046c';
+const pickingUiAfter = '5f8efe322160f915808282d1f7f29274d2d77dc46c3d3ad63334cc6eef1c697c';
+const pickingTestAfter = 'df993ef950793bfc73a463b7c1296ff7e06faf7c47cb0c88d7833067fd9c5bd0';
+const digest = text => createHash('sha256').update(text,'utf8').digest('hex');
+function localPickingFeedbackOnly(rows,read){
+ if(rows.length!==pickingFeedbackFiles.length||!pickingFeedbackFiles.every(path=>
+  rows.some(row=>row.path===path&&row.status===(path.startsWith('tests/')?'A':'M'))))return false;
+ if(digest(read('base','picking-ui.js'))!==pickingUiBefore||
+    digest(read('head','picking-ui.js'))!==pickingUiAfter||
+    digest(read('head','tests/picking-add-latency.py'))!==pickingTestAfter)return false;
+ const versions={
+  'auth.js':['picking-ui.js'],'index.html':['auth.js'],'sw.js':['auth.js','picking-ui.js']
+ };
+ for(const [path,scripts] of Object.entries(versions)){
+  let base=read('base',path);
+  for(const script of scripts){
+   const old='./'+script+'?v=pick14';
+   if(base.split(old).length!==2)return false;
+   base=base.replace(old,'./'+script+'?v=pick-pending1');
+  }
+  if(base!==read('head',path))return false;
+ }
+ return true;
+}
+
 export function needsCatalogCheck(rows,read){
  if(!rows.length)return true;
- if(localNameSearchOnly(rows,read))return false;
+ if(localNameSearchOnly(rows,read)||localPickingFeedbackOnly(rows,read))return false;
  const policyOnly=rows.every(({path})=>policy.has(path));
  return rows.some(({status,path})=>{
   if(!['A','M'].includes(status))return true; // deletions, symlinks, renames etc. fail closed
