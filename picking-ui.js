@@ -7,6 +7,7 @@ export function installPickingUi(db){
  const searchInputs={pop:$("popText"),name:$("pickQuery"),pos:$("pickPosQuery"),barcode:$("pickBarcodeQuery")};
  let search=searchInputs.name;
  let active=false,authenticated=false,generation=0,selected=null,memo=null,items=[],stock=new Map(),stockReady=false,itemsReady=false,memoReady=false,listReady=false,busy=false,mode="name",unsubs=[],detailUnsubs=[],stockUnsub=null;
+ let adding=null;
  const checks=new Map(),checkErrors=new Map(),committedChecks=new Map();
  const hasSavingChecks=()=>checks.size>0;
  const syncBusy=()=>{window.pickingBusy=busy||hasSavingChecks()};
@@ -152,7 +153,7 @@ export function installPickingUi(db){
   cancelPop();
   detailUnsubs.forEach(fn=>fn());detailUnsubs=[];stockUnsub?.();stockUnsub=null;
   $("pickMemoLocation").hidden=true;$("pickMemoLocation").textContent="";
-  selected=null;memo=null;items=[];checks.clear();checkErrors.clear();committedChecks.clear();syncBusy();stock=new Map();stockReady=false;itemsReady=false;memoReady=false;
+  selected=null;memo=null;items=[];adding=null;checks.clear();checkErrors.clear();committedChecks.clear();syncBusy();stock=new Map();stockReady=false;itemsReady=false;memoReady=false;
   window.stopPickingBarcode?.();clearSelection();$("pickAddFeedback").textContent="";detail.hidden=true;list.hidden=false;
  }
  function stop(){generation++;active=false;unsubs.forEach(fn=>fn());unsubs=[];stopDetail();listReady=false;results.replaceChildren();itemsEl.replaceChildren();}
@@ -193,7 +194,8 @@ export function installPickingUi(db){
    renderItems();renderSearch();
   },err=>{memoReady=false;fail(err);renderItems();renderSearch()}));
   detailUnsubs.push(onSnapshot(query(collection(db,"pickingMemos",id,"items"),limit(201)),{includeMetadataChanges:true},snap=>{
-   if(!valid())return;itemsReady=!snap.metadata.fromCache&&snap.size<=200;items=reconcilePickingSnapshot(snap.docs.map(d=>d.data()),committedChecks,snap.metadata.fromCache);if(snap.size>200)setStatus("商品数が上限を超えています。管理者へ確認してください。");renderItems();renderSearch();
+   if(!valid())return;itemsReady=!snap.metadata.fromCache&&snap.size<=200;items=reconcilePickingSnapshot(snap.docs.map(d=>d.data()),committedChecks,snap.metadata.fromCache);if(adding&&items.some(i=>i.pos===adding.pos))adding.seen=true;
+   if(snap.size>200)setStatus("商品数が上限を超えています。管理者へ確認してください。");renderItems();renderSearch();
   },err=>{itemsReady=false;fail(err);renderItems();renderSearch()}));
   stockUnsub=onSnapshot(query(collection(db,"stock"),where("quantity",">",0),limit(3001)),{includeMetadataChanges:true},snap=>{
    if(!valid())return;stockReady=!snap.metadata.fromCache&&snap.size<=3000;stock=stockReady?groupStock(snap.docs.map(d=>d.data())):new Map();
@@ -232,10 +234,20 @@ export function installPickingUi(db){
   if(!pendingProduct||!writable()||!stockReady||items.length>=200)return;
   const p=pendingProduct,id=selected;let needed;
   try{needed=parseNeeded(quantity.value)}catch(e){addMessage.textContent=e.message;return}
-  addMessage.textContent="保存中…";
-  const ok=await work(()=>addPickingItem(db,sdk,id,p,needed));
-  if(!live()||selected!==id)return;
-  if(!ok){addMessage.textContent=status.textContent;return}
+  const attempt={pos:p.pos,name:p.name,needed,seen:false};
+  adding=attempt;
+  quantityDialog.close();
+  let committed;
+  const saving=work(async()=>{committed=await addPickingItem(db,sdk,id,p,needed)});
+  itemsEl.firstElementChild?.scrollIntoView({block:"nearest",behavior:"instant"});
+  const ok=await saving;
+  if(!live()||selected!==id||adding!==attempt)return;
+  adding=null;
+  if(!ok){
+   renderItems();renderSearch();addMessage.textContent=status.textContent;
+   quantityDialog.showModal();return;
+  }
+  if(!attempt.seen&&!items.some(i=>i.pos===p.pos))items=[...items,committed];
   suppressedKey=searchKey();clearSelection();
   $("pickAddFeedback").textContent=p.name+" × "+needed+"個を追加しました。次の商品を選んでください。";
   if(mode!=="name")search.value="";
@@ -282,7 +294,14 @@ export function installPickingUi(db){
   visible.sort((a,b)=>order==="shelf"?(stock.get(a.pos)?.places[0]?.shelf||"99").localeCompare(stock.get(b.pos)?.places[0]?.shelf||"99")||a.name.localeCompare(b.name,"ja"):a.name.localeCompare(b.name,"ja"));
   const oldCards=new Map([...itemsEl.children].filter(el=>el.dataset.pos).map(el=>[el.dataset.pos,el]));
   const wanted=[];
+  if(adding){
+   const row=text("div","","stock-row pick-item");
+   row.dataset.pos=adding.pos;
+   row.append(text("b",adding.name),text("p","必要 "+adding.needed+"個"),text("small","保存中…"));
+   wanted.push(row);
+  }
   for(const i of visible){
+   if(i.pos===adding?.pos)continue;
    const pending=checks.get(i.pos),g=stock.get(i.pos),error=checkErrors.get(i.pos)||"";
    const disabled=!checkEnabled||!!pending||(i.state==="working"&&i.owner!==owner);
    const rowEnabled=enabled&&!pending;
