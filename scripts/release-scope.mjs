@@ -64,7 +64,7 @@ function localNameSearchOnly(rows,read){
 const pickingFeedbackFiles = ['auth.js','index.html','picking-ui.js','sw.js','tests/picking-add-latency.py'];
 const pickingUiBefore = 'dea419eb383a63ae727416b71cf9cf2f17d5c28cd6b3c997260717a05c32046c';
 const pickingUiAfter = '5f8efe322160f915808282d1f7f29274d2d77dc46c3d3ad63334cc6eef1c697c';
-const pickingTestAfter = '16673a801f3c34c2d493a5db3f9d6b55ac469711913d8b18e7221255a828a335';
+const pickingTestAfter = 'df993ef950793bfc73a463b7c1296ff7e06faf7c47cb0c88d7833067fd9c5bd0';
 const digest = text => createHash('sha256').update(text,'utf8').digest('hex');
 function localPickingFeedbackOnly(rows,read){
  if(rows.length!==pickingFeedbackFiles.length||!pickingFeedbackFiles.every(path=>
