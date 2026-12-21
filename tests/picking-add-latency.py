@@ -26,6 +26,7 @@ export function onSnapshot(path,options,callback){
 }
 export async function runTransaction(db,fn){
  window.attempts++;
+ if(window.writeGate)await window.writeGate;
  await new Promise(resolve=>setTimeout(resolve,window.delay));
  if(window.rejectWrite)throw Error('模擬保存失敗');
  const data=read();
@@ -164,10 +165,12 @@ def competing_add(context):
         open_memo(page)
         page.locator('#pickQuery').fill(NAME)
         expect(page.locator('#pickQtyDialog')).to_be_visible()
-    first.evaluate('window.delay=600')
+    first.evaluate('()=>{window.writeGate=new Promise(resolve=>{window.releaseWrite=resolve})}')
     first.locator('#pickAddSubmit').click()
     second.locator('[data-pick-digit="2"]').click()
     second.locator('#pickAddSubmit').click()
+    expect(second.locator('#pickAddFeedback')).to_contain_text('追加しました')
+    first.evaluate('window.releaseWrite()')
     expect(first.locator('#pickAddMessage')).to_contain_text('登録済み')
     first.locator('#pickAddCancel').click()
     for page in (first,second):
@@ -224,11 +227,15 @@ with sync_playwright() as pw:
         ctx=browser.new_context(viewport={'width':375,'height':812},service_workers='block')
         ctx.route('**/*',serve)
         return ctx
-    picking(context(),70,True,False)
-    picking(context(),3300,False,False)
-    if not os.getenv('PICKING_BASE_UI'):
+    if not os.getenv('PICKING_FOCUSED'):
+        picking(context(),70,True,False)
+        picking(context(),3300,False,False)
+    if not os.getenv('PICKING_BASE_UI') and not os.getenv('PICKING_FOCUSED'):
         picking(context(),250,False,True)
         live_shared_memo(context())
+        competing_add(context())
+        movements(context())
+    if os.getenv('PICKING_FOCUSED'):
         competing_add(context())
         movements(context())
     browser.close()
