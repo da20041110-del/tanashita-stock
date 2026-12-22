@@ -5,3 +5,20 @@
 - Changes isolated to the check policy itself can be reviewed without live catalog data. Do not combine policy changes with feature or data changes.
 - The Pages deployment and scheduled catalog refresh still validate the source before generating the feed. This policy does not change data, Firestore rules, deployment configuration, or the freshness limit.
 - The exact reviewed picking add feedback patch is an independent UI release: sender-only pending feedback and display confirmation, with unchanged catalog logic, transactions, rules, and stock. Recognition requires the reviewed file hashes, exact cache-key substitutions, and no additional changes. A different picking patch still requires the normal catalog check.
+
+
+## Shelf capacity independent data validation
+The first capacity release is permitted independently of the whole-catalog 72-hour
+check only for the exact pinned diff in release-scope.mjs. All other catalog,
+stock writes, permissions and deployment changes remain strict. CI still runs
+all stock tests and the Firestore Rules emulator, including the bounded read-only
+map request. The 2026-12-20 source artifact is verified offline by SHA-256, exact
+POS and calculated dimensions. Only its conservative 693-row projection is
+distributed. Runtime verifies the pinned projection hash, and separately
+validates bounded exact-POS observations from the public incremental size feed.
+No inventory data is sent with this public read. An unavailable/untrusted feed
+cannot erase the pinned measurements or turn unknown items into empty space.
+Overview colors use the already loaded confirmed stock snapshot, with no new
+Firestore query. Future changes to the code/base snapshot require a new
+review; the feed itself can add independently validated dimensions without
+waiting for a new whole-catalog date.

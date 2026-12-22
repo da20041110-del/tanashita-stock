@@ -66,3 +66,16 @@ test('picking release is strict if the exact reviewed presentation diff is absen
  for(const changed of ['picking-core.js','products.json','firestore.rules','stock-ui.js','.github/workflows/deploy.yml'])
   assert.equal(needsCatalogCheck([...paths,row(changed)],arbitrary),true,changed);
 });
+
+
+test('only the pinned capacity release can skip catalog freshness, arbitrary capacity changes fail closed',()=>{
+ const paths=['app.js','auth.js','capacity-core.js','capacity-ui.js','date-shelves.js','index.html','map-sizes-20261220.json','scripts/prepare-map-sizes.mjs','stock-ui.js','styles.css','sw.js','tests/capacity-overview.test.js','tests/capacity.test.js','tests/firestore.rules.test.js','scripts/release-scope.mjs','tests/release-scope.test.js','docs/release-checks.md'];
+ const additions=new Set(['capacity-core.js','capacity-ui.js','date-shelves.js','map-sizes-20261220.json','scripts/prepare-map-sizes.mjs','tests/capacity-overview.test.js','tests/capacity.test.js']);
+ const rows=paths.map(p=>row(p,additions.has(p)?'A':'M'));
+ const arbitrary=()=>'not the reviewed files';
+ assert.equal(needsCatalogCheck(rows,arbitrary),true);
+ for(const extra of ['products.json','picking-ui.js','firestore.rules','stock-service.js','.github/workflows/deploy.yml','.github/workflows/validate.yml']){
+  assert.equal(needsCatalogCheck([...rows,row(extra)],arbitrary),true);
+ }
+ assert.equal(needsCatalogCheck([row('map-sizes-20261220.json'),row('capacity-core.js')],read),true);
+});

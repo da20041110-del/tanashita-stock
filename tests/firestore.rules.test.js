@@ -379,3 +379,26 @@ describe("Shared picking memos",()=>{
   await assertFails(deleteDoc(ir(a)));await assertFails(deleteDoc(mr(a)));
  });
 });
+
+describe("Capacity MAP: server-only bounded inventory query",()=>{
+ it("returns only positive stock up to the detection limit for staff, never for signed-out or unrelated users",async()=>{
+  const queryFor=db=>sdk.query(collection(db,"stock"),sdk.where("quantity",">",0),sdk.limit(201));
+  await testEnv.withSecurityRulesDisabled(async ctx=>{
+   const db=ctx.firestore(), batch=sdk.writeBatch(db);
+   for(let i=0;i<203;i++){
+    const pos=String(4901234567000+i);
+    const shelfNo=String(i%79+1).padStart(2,"0");
+    batch.set(doc(db,"stock",pos+"_"+shelfNo),{pos,shelfNo,name:"模擬商品",quantity:i===0?0:1});
+   }
+   await batch.commit();
+  });
+  const allowed=testEnv.authenticatedContext(SHARED_UID).firestore();
+  const snap=await assertSucceeds(sdk.getDocsFromServer(queryFor(allowed)));
+  assert.equal(snap.size,201);
+  assert.equal(snap.metadata.fromCache,false);
+  assert.ok(snap.docs.every(d=>d.data().quantity===1));
+  for(const c of [testEnv.unauthenticatedContext(),testEnv.authenticatedContext(OTHER_UID)]){
+   await assertFails(sdk.getDocsFromServer(queryFor(c.firestore())));
+  }
+ });
+});
