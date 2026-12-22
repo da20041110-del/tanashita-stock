@@ -31,9 +31,54 @@ test("full 79-card overview and tank map agree, counts survive, stale views are 
   assert.deepEqual(mapCards.slice(0,4).map(b=>b.dataset.capacity),["low","middle","high","unknown"]);
   assert.ok(cards.every(b=>b.textContent.includes("種類 / 個")&&b.children.length===1));
   assert.match(cards[0].children[0].textContent,/0%/);
+  assert.equal(cards[0].dataset.condition,"empty");
+  assert.equal(mapCards[0].dataset.condition,"empty");
+  assert.notEqual(cards[3].dataset.condition,"empty");
+  assert.notEqual(mapCards[3].dataset.condition,"empty");
   assert.match(cards[3].children[0].textContent,/未計測/);
   const untouched=cards.map(b=>b.children.length);
   await renderAll(items,()=>false);
   assert.deepEqual(cards.map(b=>b.children.length),untouched);
  }finally{globalThis.document=documentBefore;globalThis.fetch=fetchBefore;}
+});
+
+test("a visible capacity screen refreshes the public sizes and updates gray without reopening",async()=>{
+ const {renderAll}=await import("../capacity-ui.js?refresh-test");
+ const bytes=await readFile(new URL("../map-sizes-20261222.json",import.meta.url));
+ const card=new Element();card.dataset.shelf="27";card.textContent="No.27 ・ 1種類 / 1個";
+ card.querySelector=s=>s==="[data-size-reading]"?card.children.find(c=>"sizeReading" in c.dataset):null;
+ const all=new Element();all.cards=[card];all.titleNode=new Element();all.classList={contains:()=>true};
+ const status=new Element();
+ const original={document:globalThis.document,window:globalThis.window,fetch:globalThis.fetch,setInterval:globalThis.setInterval,now:Date.now};
+ let tick,visible=true,active=true,time=Date.parse("2026-12-22T08:00:00Z"),calls=0,baseCalls=0,online=true;
+ const pos="0000000000017",source={pos,title:"テスト用品",sourceUrl:"https://francfranc.com/products/"+pos,sourceType:"live_page_verified_pos",
+  checkedAt:"2026-12-22T07:00:00Z",method:"official_product_bounding_box",confidence:"approximate",
+  storageDimensionsMm:{widthMm:100,depthMm:100,heightMm:100},storageVolumeLiters:1};
+ globalThis.document={get visibilityState(){return visible?"visible":"hidden"},getElementById:id=>({all,allCapacityStatus:status})[id],createElement:()=>new Element(),addEventListener:()=>{}};
+ globalThis.window={addEventListener:()=>{}};
+ globalThis.setInterval=(fn,delay)=>{assert.equal(delay,60000);tick=fn;return 1};
+ Date.now=()=>time;
+ globalThis.fetch=async(url,options)=>{
+  assert.equal(options.credentials,"omit");assert.equal(options.cache,"no-store");
+  if(!url.startsWith("/francfranc-product-finder/")){baseCalls++;return new Response(bytes)}
+  calls++;
+  if(!online)return new Response("",{status:503});
+  return Response.json({version:1,lastVerifiedSizeAt:source.checkedAt,rows:calls>1?[source]:[]});
+ };
+ try{
+  await renderAll([{shelfNo:"27",pos,quantity:1}],()=>active);
+  assert.equal(card.dataset.capacity,"unknown");
+  const settle=()=>new Promise(resolve=>setTimeout(resolve,20));
+  time+=60000;tick();await settle();
+  assert.equal(card.dataset.capacity,"low");
+  assert.match(card.children[0].textContent,/1%/);
+  assert.equal(card.children.length,1);
+  assert.equal(baseCalls,1);assert.equal(calls,2);
+  online=false;time+=60000;tick();await settle();
+  assert.equal(card.dataset.capacity,"low");assert.match(status.textContent,/確認済み/);
+  visible=false;time+=60000;tick();await settle();assert.equal(calls,3);
+  visible=true;active=false;tick();await settle();assert.equal(calls,3);
+ }finally{
+  globalThis.document=original.document;globalThis.window=original.window;globalThis.fetch=original.fetch;globalThis.setInterval=original.setInterval;Date.now=original.now;
+ }
 });

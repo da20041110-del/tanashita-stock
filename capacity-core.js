@@ -112,23 +112,39 @@ export function mergeVerifiedSizes(baseline,updates){
   }
   return sizes;
 }
+async function loadVerifiedFeed(request){
+  const r=await request("/francfranc-product-finder/data/verified-size-observations.json",{
+    credentials:"omit",cache:"no-store",mode:"same-origin",redirect:"error",
+    referrerPolicy:"no-referrer",signal:AbortSignal.timeout(8000)
+  });
+  if(!r.ok)throw Error("Unavailable");
+  const body=await r.text();
+  if(body.length>10_000_000)throw Error("Size feed too large");
+  return parseVerifiedUpdates(JSON.parse(body));
+}
+
+// Cache only the immutable, hash-pinned baseline for this session. Recheck
+// the public feed with a short cooldown, even when an active view rerenders.
+// Retain the last validated feed on a temporary failure, with a stale notice.
+export function createSizeRefresh(request=fetch,now=Date.now,interval=60000){
+  let baseline,previous=new Map(),pending,last,attemptAt=-Infinity;
+  return function refresh(){
+    if(pending)return pending;
+    if(last&&now()-attemptAt<interval)return Promise.resolve(last);
+    attemptAt=now();
+    if(!baseline)baseline=loadBaseline(request).catch(error=>{baseline=null;throw error});
+    pending=Promise.all([baseline,loadVerifiedFeed(request).then(index=>({index,ok:true}),()=>({ok:false}))])
+      .then(([base,feed])=>{
+        if(feed.ok)previous=feed.index;
+        last={index:mergeVerifiedSizes(base,previous),latest:feed.ok,checkedAt:now()};
+        return last;
+      }).finally(()=>{pending=null});
+    return pending;
+  };
+}
+
 export async function loadSizes(request=fetch){
-  // Public same-origin fixed URL; no POS, quantity, session credential or referrer
-  // is sent to the separate product-search application.
-  const updates=(async()=>{
-    try{
-      const r=await request("/francfranc-product-finder/data/verified-size-observations.json",{
-        credentials:"omit",cache:"no-store",mode:"same-origin",redirect:"error",
-        referrerPolicy:"no-referrer",signal:AbortSignal.timeout(4000)
-      });
-      if(!r.ok)throw Error("Unavailable");
-      const body=await r.text();
-      if(body.length>10_000_000)throw Error("Size feed too large");
-      return parseVerifiedUpdates(JSON.parse(body));
-    }catch{return new Map();}
-  })();
-  const [base,extra]=await Promise.all([loadBaseline(request),updates]);
-  return mergeVerifiedSizes(base,extra);
+  return (await createSizeRefresh(request)()).index;
 }
 
 export function missingReason(sizes,pos){

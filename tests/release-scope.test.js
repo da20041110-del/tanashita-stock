@@ -91,3 +91,10 @@ test('arbitrary size expansion or stock/auth edits are not a freshness exception
   assert.equal(needsCatalogCheck([...rows,row(p)],arbitrary),true);
  }
 });
+
+test('capacity recheck does not waive unrelated changes or arbitrary data logic',()=>{
+ const paths=['auth.js','capacity-core.js','capacity-ui.js','index.html','stock-ui.js','styles.css','sw.js','tests/capacity-overview.test.js','scripts/release-scope.mjs','tests/release-scope.test.js','docs/release-checks.md'];
+ const rows=paths.map(p=>row(p));
+ assert.equal(needsCatalogCheck(rows,read),true);
+ for(const p of ['products.json','map-sizes-20261222.json','firestore.rules','stock-service.js','.github/workflows/deploy.yml'])assert.equal(needsCatalogCheck([...rows,row(p)],read),true);
+});
