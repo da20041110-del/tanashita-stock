@@ -12,7 +12,7 @@ class Element{
  querySelectorAll(){return this.cards}
 }
 test("full 79-card overview and tank map agree, counts survive, stale views are discarded",async()=>{
- const bytes=await readFile(new URL("../map-sizes-20261220.json",import.meta.url));
+ const bytes=await readFile(new URL("../map-sizes-20261222.json",import.meta.url));
  const index=await loadBaseline(async()=>new Response(bytes));
  const [pos,size]=[...index].find(([,s])=>s.liters>=1&&s.liters<=5);
  const cards=Array.from({length:79},(_,i)=>{const b=new Element();b.dataset.shelf=String(i+1).padStart(2,"0");b.textContent="No."+b.dataset.shelf+" ・ 種類 / 個";return b});

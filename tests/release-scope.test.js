@@ -79,3 +79,15 @@ test('only the pinned capacity release can skip catalog freshness, arbitrary cap
  }
  assert.equal(needsCatalogCheck([row('map-sizes-20261220.json'),row('capacity-core.js')],read),true);
 });
+
+
+test('arbitrary size expansion or stock/auth edits are not a freshness exception',()=>{
+ const added=['map-sizes-20261222.json','data/size-supplement-20261222.json'];
+ const edited=['auth.js','capacity-core.js','capacity-ui.js','index.html','scripts/prepare-map-sizes.mjs','stock-ui.js','sw.js','tests/capacity-overview.test.js','tests/capacity.test.js','scripts/release-scope.mjs','tests/release-scope.test.js','docs/release-checks.md'];
+ const rows=[...added.map(p=>row(p,'A')),...edited.map(p=>row(p))];
+ const arbitrary=()=> 'not the pinned change';
+ assert.equal(needsCatalogCheck(rows,arbitrary),true);
+ for(const p of ['products.json','firestore.rules','stock-service.js','picking-ui.js','.github/workflows/deploy.yml','.github/workflows/validate.yml']){
+  assert.equal(needsCatalogCheck([...rows,row(p)],arbitrary),true);
+ }
+});

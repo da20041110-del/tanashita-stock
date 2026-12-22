@@ -22,3 +22,19 @@ Overview colors use the already loaded confirmed stock snapshot, with no new
 Firestore query. Future changes to the code/base snapshot require a new
 review; the feed itself can add independently validated dimensions without
 waiting for a new whole-catalog date.
+
+
+### December 22 eligibility expansion
+The user requested less restrictive practical estimates. Accept official three-axis
+external dimensions (including the bounding rectangle for round products) for
+ordinary items. Keep reported package/folded dimensions ahead of external
+dimensions, never use inferred thickness, and leave clearly compressible goods,
+multi-item sets with ambiguous dimensions, and oversized assembled furniture/
+trees without a package measurement unmeasured. Do not reject otherwise rigid
+products because of textile lining or coating. The 2266-entry pinned projection
+retains all 693 previously admitted rows unchanged and includes 4 individually
+verified, exact-POS official product pages in a source supplement (no store stock
+data). New runtime increments use the same criteria and preserve stronger prior
+values. This remains a rough estimate: boxes and nesting may alter storage
+space. Only the exact reviewed expansion bypasses the unrelated whole-catalog
+freshness gate; all existing CI tests still run.

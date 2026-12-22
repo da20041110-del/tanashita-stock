@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "rows": [
+    {
+      "pos": "1103130036419",
+      "title": "ミニミニランプ イエロー",
+      "sourceUrl": "https://francfranc.com/products/1103130036419",
+      "checkedAt": "2026-12-22",
+      "sourceType": "official_page_reviewed_pos",
+      "sizeText": "W40×D40×H120mm",
+      "material": "ABS、ポリプロピレン",
+      "status": "calculated",
+      "freshness": "current",
+      "method": "official_product_bounding_box",
+      "confidence": "approximate",
+      "storageDimensionsMm": {
+        "widthMm": 40,
+        "depthMm": 40,
+        "heightMm": 120
+      },
+      "storageVolumeLiters": 0.192
+    },
+    {
+      "pos": "1111050002650",
+      "title": "アビスコ 電波デジタルクロック ブルー",
+      "sourceUrl": "https://francfranc.com/products/1111050002650",
+      "checkedAt": "2026-12-22",
+      "sourceType": "official_page_reviewed_pos",
+      "sizeText": "W150×D60×H105mm",
+      "material": "プラスチック（ABS）",
+      "status": "calculated",
+      "freshness": "current",
+      "method": "official_product_bounding_box",
+      "confidence": "approximate",
+      "storageDimensionsMm": {
+        "widthMm": 150,
+        "depthMm": 60,
+        "heightMm": 105
+      },
+      "storageVolumeLiters": 0.945
+    },
+    {
+      "pos": "1103050094902",
+      "title": "サリー デスクペン ハート",
+      "sourceUrl": "https://francfranc.com/products/1103050094902",
+      "checkedAt": "2026-12-22",
+      "sourceType": "official_page_reviewed_pos",
+      "sizeText": "W75×D75×H200mm",
+      "material": "亜鉛合金、銅",
+      "status": "calculated",
+      "freshness": "current",
+      "method": "official_product_bounding_box",
+      "confidence": "approximate",
+      "storageDimensionsMm": {
+        "widthMm": 75,
+        "depthMm": 75,
+        "heightMm": 200
+      },
+      "storageVolumeLiters": 1.125
+    },
+    {
+      "pos": "1111060051853",
+      "title": "ブックボックス インテリア M ピンク",
+      "sourceUrl": "https://francfranc.com/products/1111060051853",
+      "checkedAt": "2026-12-22",
+      "sourceType": "official_page_reviewed_pos",
+      "sizeText": "W195×D53×H250mm",
+      "material": "PVC、ポリエステル、マグネット",
+      "status": "calculated",
+      "freshness": "current",
+      "method": "official_product_bounding_box",
+      "confidence": "approximate",
+      "storageDimensionsMm": {
+        "widthMm": 195,
+        "depthMm": 53,
+        "heightMm": 250
+      },
+      "storageVolumeLiters": 2.58375
+    }
+  ]
+}
