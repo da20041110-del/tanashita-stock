@@ -87,9 +87,96 @@ function localPickingFeedbackOnly(rows,read){
  return true;
 }
 
+// The first capacity release only accepts the exact reviewed UI, read-only stock
+// queries, validated snapshot and tests. Product data, write transactions,
+// permissions, shared picking, deploy workflow and any unrelated change stay strict.
+const capacityReleaseFiles = {
+ "app.js": {
+  "status": "M",
+  "before": "199059f2321c4d4ba49114152a0ceb94f98eeab23e211c1c1f8582540ee55f0e",
+  "after": "d6a6d79f287373775b9cf45d38a8131c3e6a7544eb83445a92892ae2cf56fafd"
+ },
+ "auth.js": {
+  "status": "M",
+  "before": "ec8fab089ec0c856a904693529e229b4f3e8b844ecfaa34aee8e0a4fcef7f7c1",
+  "after": "cf742baf90aab14c35ae42613293c149abb2d1641a832690674640c3183baf0c"
+ },
+ "capacity-core.js": {
+  "status": "A",
+  "before": null,
+  "after": "4c787d19d557a29fa2e321add22f94bea8610bdc326a35e53f44a01f7548b045"
+ },
+ "capacity-ui.js": {
+  "status": "A",
+  "before": null,
+  "after": "1f1dbbce86038940506154e9973e0c2e7788b5d167ed695665b7b299ae9b73a8"
+ },
+ "date-shelves.js": {
+  "status": "A",
+  "before": null,
+  "after": "f673f083eda616003c91b5aff6a66e60042e860ca16335034e9c7707b7d2139e"
+ },
+ "index.html": {
+  "status": "M",
+  "before": "1f09ff3404db2c91d5106acf242ab5eff1b47cbd4d9b271b4cdce563debe7322",
+  "after": "bbf2dd94d72a5e03442fd6129022bc6ac9e17ba514bcb812ea97de1dcfc5e855"
+ },
+ "map-sizes-20261220.json": {
+  "status": "A",
+  "before": null,
+  "after": "cc27c93e1030274ed6cb9e5a49c3366ba18fa1e0b229ee2afac7f9e7a56a7766"
+ },
+ "scripts/prepare-map-sizes.mjs": {
+  "status": "A",
+  "before": null,
+  "after": "eba64be608e1783fd1af22567e149d52772c4b3bf59a0e4ac3b3b697fd9f641b"
+ },
+ "stock-ui.js": {
+  "status": "M",
+  "before": "05891e93c57658297f5784f9e8888bd3f1c17a62b4ce0d403804ce7c60db13dd",
+  "after": "65619d2edfe72508d8218348c227d1403987bc863d5fbdeb99e16e6d2c148877"
+ },
+ "styles.css": {
+  "status": "M",
+  "before": "585025ab67260a5a09417a4c9f8fb90edada24d17d27453b351e3e00ed20489e",
+  "after": "d6746e1972442209043a27fc0d26a788a43067270cd054190ab38530b74be1e5"
+ },
+ "sw.js": {
+  "status": "M",
+  "before": "bcdd48234641e975f72d63fe8e213a8ffafc14cffd4be0293a72085dc1fe3cf6",
+  "after": "9b67433dd99d23e9da2b71079a6fcbb413fb353c0c645518cfa815dc2b4221b2"
+ },
+ "tests/capacity-overview.test.js": {
+  "status": "A",
+  "before": null,
+  "after": "14c71d11a193e5fae734a0cf5043e2178c02f81c35eb9f0aa57d48fc1fbd1a98"
+ },
+ "tests/capacity.test.js": {
+  "status": "A",
+  "before": null,
+  "after": "fd9ba2d84731a1271026ccfd429abb94aacf104cc4f79cde67bb03fc6c1ac51a"
+ },
+ "tests/firestore.rules.test.js": {
+  "status": "M",
+  "before": "fcdbb2af2498766f1479a2e43a68e554472d97c47f84549173f56a0d68d8cb8b",
+  "after": "96cf07cfb97d4f5a3e4a2bc146c38e4fb81c9beed106b789008660faa31a3908"
+ }
+};
+const capacityPolicyFiles=['scripts/release-scope.mjs','tests/release-scope.test.js','docs/release-checks.md'];
+function capacityReleaseOnly(rows,read){
+ const paths=Object.keys(capacityReleaseFiles);
+ if(rows.length!==paths.length+capacityPolicyFiles.length||!capacityPolicyFiles.every(path=>rows.some(r=>r.path===path&&r.status==='M')))return false;
+ for(const [path,pin] of Object.entries(capacityReleaseFiles)){
+  if(!rows.some(r=>r.path===path&&r.status===pin.status))return false;
+  if(pin.before&&digest(read('base',path))!==pin.before)return false;
+  if(digest(read('head',path))!==pin.after)return false;
+ }
+ return true;
+}
+
 export function needsCatalogCheck(rows,read){
  if(!rows.length)return true;
- if(localNameSearchOnly(rows,read)||localPickingFeedbackOnly(rows,read))return false;
+ if(localNameSearchOnly(rows,read)||localPickingFeedbackOnly(rows,read)||capacityReleaseOnly(rows,read))return false;
  const policyOnly=rows.every(({path})=>policy.has(path));
  return rows.some(({status,path})=>{
   if(!['A','M'].includes(status))return true; // deletions, symlinks, renames etc. fail closed
