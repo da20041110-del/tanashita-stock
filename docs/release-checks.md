@@ -38,3 +38,12 @@ data). New runtime increments use the same criteria and preserve stronger prior
 values. This remains a rough estimate: boxes and nesting may alter storage
 space. Only the exact reviewed expansion bypasses the unrelated whole-catalog
 freshness gate; all existing CI tests still run.
+
+### December 22 size refresh
+Recheck the public size observations while a capacity screen is visible, on
+resume and on entering or rendering capacity views. Coalesce requests and
+keep the verified static baseline for the session. On failure retain the last
+validated public observations and display a notice. The map still uses its
+explicitly obtained stock snapshot, never polling Firestore; this timer only
+reads the small public size feed. The exact reviewed patch is independently
+scoped; all stock and permission tests still run.

@@ -1,10 +1,33 @@
-import {measure,loadSizes,missingReason} from "./capacity-core.js?v=exterior2";
+import {measure,createSizeRefresh,missingReason} from "./capacity-core.js?v=refresh1";
 
-let loading;
 const unavailable="サイズ表を取得・検証できません。寸法を確認できない商品は未計測です。";
+let refresh;
 function sizes(){
-  if(!loading) loading=loadSizes().catch(()=>{loading=null;return null});
-  return loading;
+  if(!refresh)refresh=createSizeRefresh((...args)=>fetch(...args),Date.now,45000);
+  return refresh().catch(()=>({index:null,latest:false}));
+}
+const activeViews=new Map();
+let tracking=false;
+function watch(id,current,render){
+  activeViews.set(id,{current,render});
+  if(tracking||typeof window==="undefined")return;
+  tracking=true;
+  const tick=()=>{
+    if(document.visibilityState!=="visible")return;
+    for(const [id,view] of activeViews){
+      if(!view.current()){activeViews.delete(id);continue}
+      if(document.getElementById(id)?.classList.contains("active"))void view.render().catch(()=>{});
+    }
+  };
+  window.addEventListener("pageshow",tick);
+  document.addEventListener("visibilitychange",tick);
+  window.addEventListener("online",tick);
+  setInterval(tick,60000);
+}
+function sizeNotice(result){
+  if(!result.index)return unavailable;
+  if(!result.latest)return "最新サイズ表を取得できないため、確認済みのサイズを表示中です。";
+  return "サイズ表は表示中も1分ごとに確認します。";
 }
 
 function showLegend(screen){
@@ -60,43 +83,52 @@ export async function renderMap(items,current){
     if(!grouped.has(item.shelfNo)) grouped.set(item.shelfNo,[]);
     grouped.get(item.shelfNo).push(item);
   }
-  const index=await sizes();
-  if(!current()) return;
-  status.textContent=index?"商品外寸・梱包寸法の目安です。箱や重ね方で実際の収納量は変わります。濃いグレーは一部未計測または未計測です。":unavailable;
-  showLegend(document.getElementById("map"));
-  for(const b of document.querySelectorAll(".map-shelf")){
-    const id=b.textContent;
-    const m=measure(id,grouped.get(id)||[],index);
-    const [value,detail,state]=summary(m);
-    b.dataset.condition=!m||m.percent===null?"unknown":m.total===0?"empty":
-      m.known<m.total?"partial":m.percent>100?"over":"known";
-    b.style.setProperty("--fill",state==="unknown"?"100%":Math.min(100,m.percent)+"%");
-    b.dataset.capacity=state;
-    b.title="No."+b.textContent+" "+value+" "+detail;
-    b.setAttribute("aria-label",b.title);
-    if(document.getElementById("mapJump").value===id)document.getElementById("mapReading").textContent=b.title;
+  async function draw(){
+    const result=await sizes(),index=result.index;
+    if(!current()) return;
+    status.textContent="商品外寸・梱包寸法の目安です。箱や重ね方で実際の収納量は変わります。濃いグレーは一部未計測または未計測です。"+sizeNotice(result);
+    showLegend(document.getElementById("map"));
+    for(const b of document.querySelectorAll(".map-shelf")){
+      const id=b.textContent;
+      const m=measure(id,grouped.get(id)||[],index);
+      const [value,detail,state]=summary(m);
+      b.dataset.condition=!m||m.percent===null?"unknown":m.total===0?"empty":
+        m.known<m.total?"partial":m.percent>100?"over":"known";
+      b.style.setProperty("--fill",state==="unknown"?"100%":Math.min(100,m.percent)+"%");
+      b.dataset.capacity=state;
+      b.title="No."+b.textContent+" "+value+" "+detail;
+      b.setAttribute("aria-label",b.title);
+      if(document.getElementById("mapJump").value===id)document.getElementById("mapReading").textContent=b.title;
+    }
   }
+  watch("map",current,draw);
+  await draw();
 }
 
-export async function renderShelf(target,id,items){
+export async function renderShelf(target,id,items,current=()=>true){
   const node=document.createElement("div");
   node.className="stock-row";
   target.firstChild.after(node);
-  const index=await sizes();
-  if(!node.isConnected) return;
-  const m=measure(id,items,index);
-  showLegend(document.getElementById("shelf"));
-  put(node,m);
-  if(m){
-    const {w,h,d}=m.shelf;
-    node.append("概算 · 幅 "+w+" × 高さ "+h+" × 奥行 "+d+" cm · 収納可否は形や隙間で変わります。");
+  const lines=Array.from(target.querySelectorAll(".stock-row small"),line=>({line,text:line.textContent}));
+  const fresh=()=>node.isConnected&&current();
+  async function draw(){
+    const result=await sizes(),index=result.index;
+    if(!fresh())return;
+    const m=measure(id,items,index);
+    showLegend(document.getElementById("shelf"));
+    put(node,m);
+    if(m){
+      const {w,h,d}=m.shelf;
+      node.append("概算 · 幅 "+w+" × 高さ "+h+" × 奥行 "+d+" cm · 収納可否は形や隙間で変わります。");
+    }
+    node.append(sizeNotice(result));
+    lines.forEach(({line,text},i)=>{
+      const size=index?.get(items[i].pos);
+      line.textContent=text+(size?" · "+size.liters+" L/点（"+size.label+"）":" · 未計測（"+missingReason(index,items[i].pos)+"）");
+    });
   }
-  if(!index) node.append(unavailable);
-  target.querySelectorAll(".stock-row small").forEach((line,i)=>{
-    if(!i) return;
-    const size=index?.get(items[i-1].pos);
-    line.append(size?" · "+size.liters+" L/点（"+size.label+"）":" · 未計測（"+missingReason(index,items[i-1].pos)+"）");
-  });
+  watch("shelf",fresh,draw);
+  await draw();
 }
 
 export function compactReading(m){
@@ -115,17 +147,23 @@ export async function renderAll(items,current){
     if(!grouped.has(item.shelfNo))grouped.set(item.shelfNo,[]);
     grouped.get(item.shelfNo).push(item);
   }
-  const index=await sizes();
-  if(!current())return;
-  showLegend(screen);
-  status.textContent=index?"商品外寸・梱包寸法の目安です。箱や重ね方で変わります。濃いグレーは未計測を含みます。":unavailable;
-  for(const b of screen.querySelectorAll(".shelf-item[data-shelf]")){
-    const m=measure(b.dataset.shelf,grouped.get(b.dataset.shelf)||[],index);
-    const {state,text,detail}=compactReading(m);
-    b.dataset.capacity=state;
-    const label=document.createElement("small");
-    label.textContent=text;
-    b.append(label);
-    b.setAttribute("aria-label",b.textContent+" "+detail);
+  async function draw(){
+    const result=await sizes(),index=result.index;
+    if(!current())return;
+    showLegend(screen);
+    status.textContent="商品外寸・梱包寸法の目安です。箱や重ね方で変わります。濃いグレーは未計測を含みます。"+sizeNotice(result);
+    for(const b of screen.querySelectorAll(".shelf-item[data-shelf]")){
+      const m=measure(b.dataset.shelf,grouped.get(b.dataset.shelf)||[],index);
+      const {state,text,detail}=compactReading(m);
+      b.dataset.capacity=state;
+      const existing=b.querySelector("[data-size-reading]");
+      const label=existing||document.createElement("small");
+      label.dataset.sizeReading="";
+      label.textContent=text;
+      if(!existing)b.append(label);
+      b.setAttribute("aria-label",b.textContent+" "+detail);
+    }
   }
+  watch("all",current,draw);
+  await draw();
 }

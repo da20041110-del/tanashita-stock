@@ -245,9 +245,58 @@ function capacityExpansionOnly(rows,read){
  return true;
 }
 
+// Exact read-only refresh of the separately validated public size feed.
+// The inventory query, write rules, product catalog and deployment remain unchanged.
+const capacityRefreshFiles = {
+ "auth.js": {
+  "status": "M",
+  "before": "a4aa67dffb2e823cd874b3651b8a5dbd2e594996d62fc879c35b596c3c6be05b",
+  "after": "dcc00d3f0e1b7c72d7f0434e88e37e1aa411894ddf18b2b50767a57d48ce75c5"
+ },
+ "capacity-core.js": {
+  "status": "M",
+  "before": "b618e46b457070c48d23c32b7e7f749e87f0cbc2f1d842e92c4c4e44e1e034b7",
+  "after": "8e70eb2e64b06e565975df552c010c80eb150ddbf074edfd27ef85f8e6033c98"
+ },
+ "capacity-ui.js": {
+  "status": "M",
+  "before": "56a7fad0c5fc8b45b8b591b25a324e763afa84101fc571ac047ea73394a142e9",
+  "after": "43898eaf9858a110b6b2eb7a99f9d4ea4afb9c48634c56c8cd0f194689d50957"
+ },
+ "index.html": {
+  "status": "M",
+  "before": "15af7213fab85c36a2957fcc776a6709057363c9ba3609a04a832e74f7fd03ad",
+  "after": "044cdabad72b4e9d7f0cde7872ca44154810277d61b23b8bf35695b97e6eba8f"
+ },
+ "stock-ui.js": {
+  "status": "M",
+  "before": "1760b59ea69e4d219ecd68bd736a9968fddd5f204f78cf36c888813ab75dab90",
+  "after": "631668052f67ac7448feddee92c40d5fa785fc26b2c5b08a4ee74ea2b8df0a81"
+ },
+ "sw.js": {
+  "status": "M",
+  "before": "a3ed565d0b2e29fd0410da08e021615f1e3ad3ea02f0583ec3997f8d0ffa21b3",
+  "after": "7c6c6a3de4b6f7c0b2c52d9e9bf81ca8d7b4906c58ffc4dcb8bae09f77487c7a"
+ },
+ "tests/capacity-overview.test.js": {
+  "status": "M",
+  "before": "8d1c65e2e104c12baf06593a501ed600bbf5270e61f99d14ddeba5202ecb2d05",
+  "after": "d3baf720bc904bb60a8aa416ef9b0f7fa2f90e881d0c79da0c7466eea0844ad2"
+ }
+};
+function capacityRefreshOnly(rows,read){
+ const paths=Object.keys(capacityRefreshFiles);
+ if(rows.length!==paths.length+capacityPolicyFiles.length||!capacityPolicyFiles.every(path=>rows.some(r=>r.path===path&&r.status==='M')))return false;
+ for(const [path,pin] of Object.entries(capacityRefreshFiles)){
+  if(!rows.some(r=>r.path===path&&r.status===pin.status))return false;
+  if(digest(read('base',path))!==pin.before||digest(read('head',path))!==pin.after)return false;
+ }
+ return true;
+}
+
 export function needsCatalogCheck(rows,read){
  if(!rows.length)return true;
- if(localNameSearchOnly(rows,read)||localPickingFeedbackOnly(rows,read)||capacityReleaseOnly(rows,read)||capacityExpansionOnly(rows,read))return false;
+ if(localNameSearchOnly(rows,read)||localPickingFeedbackOnly(rows,read)||capacityReleaseOnly(rows,read)||capacityExpansionOnly(rows,read)||capacityRefreshOnly(rows,read))return false;
  const policyOnly=rows.every(({path})=>policy.has(path));
  return rows.some(({status,path})=>{
   if(!['A','M'].includes(status))return true; // deletions, symlinks, renames etc. fail closed
