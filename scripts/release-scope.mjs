@@ -174,9 +174,80 @@ function capacityReleaseOnly(rows,read){
  return true;
 }
 
+// Exact reviewed expansion of official external-dimension eligibility. The
+// only stock-ui delta is a cache-busted import path. No Firestore query or
+// product catalog behavior is changed; all normal stock/rules tests still run.
+const capacityExpansionFiles = {
+ "auth.js": {
+  "status": "M",
+  "before": "cf742baf90aab14c35ae42613293c149abb2d1641a832690674640c3183baf0c",
+  "after": "a4aa67dffb2e823cd874b3651b8a5dbd2e594996d62fc879c35b596c3c6be05b"
+ },
+ "capacity-core.js": {
+  "status": "M",
+  "before": "4c787d19d557a29fa2e321add22f94bea8610bdc326a35e53f44a01f7548b045",
+  "after": "b618e46b457070c48d23c32b7e7f749e87f0cbc2f1d842e92c4c4e44e1e034b7"
+ },
+ "capacity-ui.js": {
+  "status": "M",
+  "before": "1f1dbbce86038940506154e9973e0c2e7788b5d167ed695665b7b299ae9b73a8",
+  "after": "56a7fad0c5fc8b45b8b591b25a324e763afa84101fc571ac047ea73394a142e9"
+ },
+ "data/size-supplement-20261222.json": {
+  "status": "A",
+  "before": null,
+  "after": "0a5f7bc7e563c665d94f29298ac204778304f92a3876d41d79ced09e8028e8dc"
+ },
+ "index.html": {
+  "status": "M",
+  "before": "bbf2dd94d72a5e03442fd6129022bc6ac9e17ba514bcb812ea97de1dcfc5e855",
+  "after": "15af7213fab85c36a2957fcc776a6709057363c9ba3609a04a832e74f7fd03ad"
+ },
+ "map-sizes-20261222.json": {
+  "status": "A",
+  "before": null,
+  "after": "72c15cf0e8b88397c7d77247f72470b3f46ba56b941b833a265444bf4bb4a831"
+ },
+ "scripts/prepare-map-sizes.mjs": {
+  "status": "M",
+  "before": "eba64be608e1783fd1af22567e149d52772c4b3bf59a0e4ac3b3b697fd9f641b",
+  "after": "2dfbef50f5b01060163dbdc110203a6727674ce0716685b1885eac3f3c3f2214"
+ },
+ "stock-ui.js": {
+  "status": "M",
+  "before": "65619d2edfe72508d8218348c227d1403987bc863d5fbdeb99e16e6d2c148877",
+  "after": "1760b59ea69e4d219ecd68bd736a9968fddd5f204f78cf36c888813ab75dab90"
+ },
+ "sw.js": {
+  "status": "M",
+  "before": "9b67433dd99d23e9da2b71079a6fcbb413fb353c0c645518cfa815dc2b4221b2",
+  "after": "a3ed565d0b2e29fd0410da08e021615f1e3ad3ea02f0583ec3997f8d0ffa21b3"
+ },
+ "tests/capacity-overview.test.js": {
+  "status": "M",
+  "before": "14c71d11a193e5fae734a0cf5043e2178c02f81c35eb9f0aa57d48fc1fbd1a98",
+  "after": "8d1c65e2e104c12baf06593a501ed600bbf5270e61f99d14ddeba5202ecb2d05"
+ },
+ "tests/capacity.test.js": {
+  "status": "M",
+  "before": "fd9ba2d84731a1271026ccfd429abb94aacf104cc4f79cde67bb03fc6c1ac51a",
+  "after": "a4fff37f6f47a7e3988cee7d44cf9a287be87b4c290d33179557c9a83ab94334"
+ }
+};
+function capacityExpansionOnly(rows,read){
+ const paths=Object.keys(capacityExpansionFiles);
+ if(rows.length!==paths.length+capacityPolicyFiles.length||!capacityPolicyFiles.every(path=>rows.some(r=>r.path===path&&r.status==='M')))return false;
+ for(const [path,pin] of Object.entries(capacityExpansionFiles)){
+  if(!rows.some(r=>r.path===path&&r.status===pin.status))return false;
+  if(pin.before&&digest(read('base',path))!==pin.before)return false;
+  if(digest(read('head',path))!==pin.after)return false;
+ }
+ return true;
+}
+
 export function needsCatalogCheck(rows,read){
  if(!rows.length)return true;
- if(localNameSearchOnly(rows,read)||localPickingFeedbackOnly(rows,read)||capacityReleaseOnly(rows,read))return false;
+ if(localNameSearchOnly(rows,read)||localPickingFeedbackOnly(rows,read)||capacityReleaseOnly(rows,read)||capacityExpansionOnly(rows,read))return false;
  const policyOnly=rows.every(({path})=>policy.has(path));
  return rows.some(({status,path})=>{
   if(!['A','M'].includes(status))return true; // deletions, symlinks, renames etc. fail closed

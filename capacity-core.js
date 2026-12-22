@@ -4,21 +4,33 @@ const methods=new Map([
   ["official_package_dimensions",["published","梱包"]],
   ["official_folded_dimensions",["published","折り畳み（公表）"]],
   ["official_product_bounding_box",["approximate","外寸概算"]],
+  ["official_round_bounding_box",["approximate","外寸概算（円形を外接矩形で計算）"]],
   ["estimated_folded_thickness",["estimated","折り畳み推定"]],
   ["estimated_flat_textile_thickness",["estimated","布厚推定"]]
 ]);
 
+// Official 3-axis external dimensions are a practical estimate, not a claim of
+// packed dimensions. Only strongly variable, compressible or ambiguous products
+// require a measured/official packed size. Do not reject rigid products simply
+// because a lining, coating or small component contains textile.
 export function reason(row){
   if(row.status!=="calculated")return "missing";
-  if(row.confidence==="published")return null;
+  if(row.confidence==="published"&&["official_package_dimensions","official_folded_dimensions"].includes(row.method))return null;
   if(row.confidence==="estimated")return "estimate";
+  if(row.confidence!=="approximate"||!["official_product_bounding_box","official_round_bounding_box"].includes(row.method))return "missing";
+  if(typeof row.title!=="string"||!row.title.trim())return "missing";
   const title=row.title.normalize("NFKC");
-  // A product's display dimensions are unsuitable for compressible goods and thin items.
-  if(/布|カバー|クッション|マット|ラグ|ポーチ|バッグ|タオル|ふとん|寝具|まくら|枕|織|クロス|ぬいぐるみ|スロー|シーツ|ケット|カーテン|ネット|ファブリック|シリコン|折り|折畳|セット|ケース入り/.test(title) ||
-     /綿|ポリエステル|ナイロン|繊維|シリコ|レーヨン|ウレタン|麻|ウール/.test(row.material||"") ||
-     Math.min(...Object.values(row.storageDimensionsMm))<20)return "shape";
-  // Conservative first release: only selected rigid product families.
-  return /マグ|カップ|グラス|ボウル|タンブラー|ディスペンサー|フラワーベース|花瓶|ティーポット|急須|ボトル|キャニスター|コンテナ|プレート|茶碗|皿|ピッチャー|ソープディッシュ|箸立て|加湿器|時計|クロック|ミラー|グラインダー|ディフューザー|キャンドル|オルゴール|フォトフレーム|ダストボックス|傘立て|じょうろ|ジョウロ|ゴブレット|ケトル|鍋|フライパン/.test(title)?null:"shape";
+  // Accessories with these names hold rather than consist of fabric.
+  const actual=title.replace(/タオル(?:ハンガー|ホルダー|バー|スタンド)|バッグチャーム|布団乾燥機/g,"");
+  if(/タオル|ハンカチ|まくら|マクラ|枕|ふとん|布団|寝具|シーツ|ガーゼケット|肌掛け|毛布|ブランケット|スロー|クッション|ヌードクッション|カーテン|ラグ|カーペット|クロス|ぬいぐるみ|ファブリック|布製|ソフト収納|折り畳|折りたた|折畳|圧縮|エコバッグ|トート|ショルダーバッグ|トラベルバッグ|バッグ|ポーチ|衣類|エプロン|ベッドパッド|敷きパッド|ベッドスプレッド|パジャマ|ルームウェア|マフラー|ストール|スカーフ|靴下|ソックス|手袋|ルームシューズ|スリッパ|セット/.test(actual))return "shape";
+  // Flexible mats/covers are not safely described by the open size. Rigid
+  // boxes, lamps, clocks, cases, pens and baskets do not need a family whitelist.
+  if(/(?:ランチョン|バス|キッチン|玄関|チェア|ヨガ)マット|オーバル マット|マットレス|チェアパッド|(?:まくら|クッション|掛け布団|ソファ)カバー/.test(actual))return "shape";
+  const d=row.storageDimensionsMm;
+  // An assembled product longer than any shelf is not a useful estimate of its
+  // actual stored package. Exclude clearly assembled furniture and full-size trees.
+  if(d&&Math.max(d.widthMm,d.depthMm,d.heightMm)>800&&/ソファ|ベッド|シェルフ|キャビネット|ラック|テーブル|チェア|ワゴン|オットマン|カウチ|ツリー|ドレッサー|デスク|ダイニング/.test(actual))return "shape";
+  return null;
 }
 
 function validPos(pos){
@@ -48,16 +60,16 @@ export function parseCatalog(data){
 }
 
 export async function loadBaseline(request=fetch){
-  const response=await request("./map-sizes-20261220.json",{
+  const response=await request("./map-sizes-20261222.json",{
     credentials:"omit",cache:"no-store",mode:"same-origin",redirect:"error",signal:AbortSignal.timeout(8000),referrerPolicy:"no-referrer"
   });
   if(!response.ok) throw Error("Catalog unavailable");
   const bytes=await response.arrayBuffer();
   const digest=await crypto.subtle.digest("SHA-256",bytes);
   const hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,"0")).join("");
-  if(hash!=="cc27c93e1030274ed6cb9e5a49c3366ba18fa1e0b229ee2afac7f9e7a56a7766") throw Error("Unexpected size snapshot");
+  if(hash!=="72c15cf0e8b88397c7d77247f72470b3f46ba56b941b833a265444bf4bb4a831") throw Error("Unexpected size snapshot");
   const rows=JSON.parse(new TextDecoder().decode(bytes));
-  if(!Array.isArray(rows)||rows.length!==693||rows.some(row=>!Array.isArray(row)||row.length!==3))throw Error("Invalid snapshot rows");
+  if(!Array.isArray(rows)||rows.length!==2266||rows.some(row=>!Array.isArray(row)||row.length!==3))throw Error("Invalid snapshot rows");
   const sizes=new Map();
   for(const [pos,liters,method] of rows){
     const info=methods.get(method);
@@ -95,7 +107,7 @@ export function mergeVerifiedSizes(baseline,updates){
   const sizes=new Map(baseline);
   for(const [pos,size] of updates){
     const prior=sizes.get(pos);
-    if(!prior||(prior.method==="official_product_bounding_box"&&
+    if(!prior||(["official_product_bounding_box","official_round_bounding_box"].includes(prior.method)&&
       ["official_package_dimensions","official_folded_dimensions"].includes(size.method)))sizes.set(pos,size);
   }
   return sizes;

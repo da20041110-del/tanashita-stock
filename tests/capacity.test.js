@@ -59,11 +59,11 @@ test("tank colors and displayed percentages agree around cutoffs",()=>{
 import {readFile} from "node:fs/promises";
 import {reason,prepare} from "../scripts/prepare-map-sizes.mjs";
 test("pinned MAP snapshot, duplicate protection and unmeasured reasons",async()=>{
- const bytes=await readFile(new URL("../map-sizes-20261220.json",import.meta.url));
+ const bytes=await readFile(new URL("../map-sizes-20261222.json",import.meta.url));
  const sizes=await loadBaseline(async()=>new Response(bytes));
- assert.equal(sizes.size,693);
+ assert.equal(sizes.size,2266);
  assert.ok(JSON.parse(bytes).every(row=>row.length===3));
- assert.equal([...sizes.values()].filter(s=>s.label==="外寸概算").length,549);
+ assert.equal([...sizes.values()].filter(s=>s.label==="外寸概算").length,2115);
  assert.equal([...sizes.values()].filter(s=>s.label==="梱包").length,118);
  assert.equal([...sizes.values()].filter(s=>s.label==="折り畳み（公表）").length,26);
  const unmeasured="0000000000048";
@@ -76,9 +76,9 @@ test("pinned MAP snapshot, duplicate protection and unmeasured reasons",async()=
 test("do not infer storage space from thin, soft or estimated products",()=>{
  const example={...row,title:"マグ",confidence:"approximate",method:"official_product_bounding_box"};
  assert.equal(reason(example),null);
- assert.equal(reason({...example,title:"マグカバー"}),"shape");
- assert.equal(reason({...example,material:"ポリエステル"}),"shape");
- assert.equal(reason({...example,storageDimensionsMm:{widthMm:200,depthMm:200,heightMm:8}}),"shape");
+ assert.equal(reason({...example,title:"まくらカバー"}),"shape");
+ assert.equal(reason({...example,title:"硬い収納ボックス",material:"MDF、ポリエステル"}),null);
+ assert.equal(reason({...example,title:"プレート",storageDimensionsMm:{widthMm:200,depthMm:200,heightMm:8}}),null);
  assert.equal(reason(row),"estimate");
  assert.equal(reason({...example,title:"クッション",confidence:"published",method:"official_package_dimensions"}),null);
 });
@@ -96,17 +96,17 @@ test("independent live size feed, exact direct POS, valid dimensions and conserv
  assert.equal(mergeVerifiedSizes(old,stronger).get(pos).liters,10);
  for(const invalid of [{...p,sourceUrl:"https://francfranc.com/products/other"},{...p,storageVolumeLiters:11},{...p,checkedAt:"2030-01-01T00:00:00Z"},{...p,pos:"0000000000018"}])assert.throws(()=>parseVerifiedUpdates(wrap([invalid]),Date.parse(lastVerifiedSizeAt)));
  assert.throws(()=>parseVerifiedUpdates(wrap([p,p]),Date.parse(lastVerifiedSizeAt)));
- assert.equal(parseVerifiedUpdates(wrap([{...p,title:"マグカバー"}]),Date.parse(lastVerifiedSizeAt)).size,0);
+ assert.equal(parseVerifiedUpdates(wrap([{...p,title:"クッションカバー"}]),Date.parse(lastVerifiedSizeAt)).size,0);
 });
 test("missing or invalid optional feed preserves pinned baseline and requests no credentials",async()=>{
- const bytes=await readFile(new URL("../map-sizes-20261220.json",import.meta.url));
+ const bytes=await readFile(new URL("../map-sizes-20261222.json",import.meta.url));
  let calls=[];
  const index=await loadSizes(async(url,options)=>{
   calls.push(url);assert.equal(options.credentials,"omit");assert.equal(options.referrerPolicy,"no-referrer");
   if(url.startsWith("/francfranc-product-finder/"))return new Response("bad");
   return new Response(bytes);
  });
- assert.equal(index.size,693);assert.equal(calls.length,2);
+ assert.equal(index.size,2266);assert.equal(calls.length,2);
  assert.ok(calls.every(url=>!url.includes("?")&&!url.includes(pos)));
  await assert.rejects(loadSizes(async()=>({ok:false})));
 });
@@ -120,4 +120,30 @@ test("overview card reading uses same thresholds and never labels partial stock 
  assert.equal(compactReading(m).state,"unknown");
  assert.equal(compactReading(m).text,"未計測（一部）");
  assert.equal(compactReading(measure("01",[{pos,quantity:1}],null)).text,"未計測");
+});
+
+test("the 2266 expanded sizes retain every initial value and cover all twelve reviewed POS",async()=>{
+ const oldJSON=JSON.parse(await readFile(new URL("../map-sizes-20261220.json",import.meta.url)));
+ const bytes=await readFile(new URL("../map-sizes-20261222.json",import.meta.url));
+ const current=JSON.parse(bytes),idx=new Map(current.map(x=>[x[0],x]));
+ assert.equal(idx.size,2266);
+ for(const r of oldJSON)assert.deepEqual(idx.get(r[0]),r);
+ const expected={"1103060020113":5.06,"1103130036419":.192,"1111050002650":.945,"1111050002643":.945,"1103050094902":1.125,"1103050094803":1.125,"1111060252007":1.01184,"1111060252106":.5265,"1103060020397":5.016,"1111060051853":2.58375,"1111060051617":33.327,"1111060051631":9.261};
+ for(const [pos,liters] of Object.entries(expected))assert.equal(idx.get(pos)[1],liters,pos);
+ const exact=JSON.parse(await readFile(new URL("../data/size-supplement-20261222.json",import.meta.url)));
+ assert.equal(exact.rows.length,4);
+ for(const r of exact.rows){
+  assert.equal(r.sourceUrl,"https://francfranc.com/products/"+r.pos);
+  assert.equal(r.sourceType,"official_page_reviewed_pos");
+  assert.equal(r.storageVolumeLiters,expected[r.pos]);
+  const valid=parseCatalog({version:1,targetCount:1,rows:[r]});
+  assert.ok(valid.has(r.pos));assert.equal(reason(r),null);
+ }
+ const index=await loadBaseline(async()=>new Response(bytes));
+ assert.equal(index.size,2266);
+ assert.equal(compactReading(measure("01",[{pos:"1103130036419",quantity:7}],index)).state,"low");
+ for(const title of ["フェイスタオル","布団","旅行用ポーチ","エプロン","クッションカバー","クリスマスツリー 180cm","フルレット ソファ"]){
+  const r={...row,title,method:"official_product_bounding_box",confidence:"approximate",storageDimensionsMm:{widthMm:1000,depthMm:200,heightMm:100}};
+  assert.equal(reason(r),"shape",title);
+ }
 });

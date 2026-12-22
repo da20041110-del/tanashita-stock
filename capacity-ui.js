@@ -1,4 +1,4 @@
-import {measure,loadSizes,missingReason} from "./capacity-core.js";
+import {measure,loadSizes,missingReason} from "./capacity-core.js?v=exterior2";
 
 let loading;
 const unavailable="サイズ表を取得・検証できません。寸法を確認できない商品は未計測です。";
@@ -62,7 +62,7 @@ export async function renderMap(items,current){
   }
   const index=await sizes();
   if(!current()) return;
-  status.textContent=index?"外寸などからの概算です。重ね方や形で実際の収納量は変わります。濃いグレーは一部未計測または未計測です。":unavailable;
+  status.textContent=index?"商品外寸・梱包寸法の目安です。箱や重ね方で実際の収納量は変わります。濃いグレーは一部未計測または未計測です。":unavailable;
   showLegend(document.getElementById("map"));
   for(const b of document.querySelectorAll(".map-shelf")){
     const id=b.textContent;
@@ -118,7 +118,7 @@ export async function renderAll(items,current){
   const index=await sizes();
   if(!current())return;
   showLegend(screen);
-  status.textContent=index?"容量は収納寸法からの目安です。グレー（濃色）は未計測を含みます。":unavailable;
+  status.textContent=index?"商品外寸・梱包寸法の目安です。箱や重ね方で変わります。濃いグレーは未計測を含みます。":unavailable;
   for(const b of screen.querySelectorAll(".shelf-item[data-shelf]")){
     const m=measure(b.dataset.shelf,grouped.get(b.dataset.shelf)||[],index);
     const {state,text,detail}=compactReading(m);
