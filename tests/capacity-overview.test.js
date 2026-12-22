@@ -31,6 +31,10 @@ test("full 79-card overview and tank map agree, counts survive, stale views are 
   assert.deepEqual(mapCards.slice(0,4).map(b=>b.dataset.capacity),["low","middle","high","unknown"]);
   assert.ok(cards.every(b=>b.textContent.includes("種類 / 個")&&b.children.length===1));
   assert.match(cards[0].children[0].textContent,/0%/);
+  assert.equal(cards[0].dataset.condition,"empty");
+  assert.equal(mapCards[0].dataset.condition,"empty");
+  assert.notEqual(cards[3].dataset.condition,"empty");
+  assert.notEqual(mapCards[3].dataset.condition,"empty");
   assert.match(cards[3].children[0].textContent,/未計測/);
   const untouched=cards.map(b=>b.children.length);
   await renderAll(items,()=>false);

@@ -261,27 +261,32 @@ const capacityRefreshFiles = {
  "capacity-ui.js": {
   "status": "M",
   "before": "56a7fad0c5fc8b45b8b591b25a324e763afa84101fc571ac047ea73394a142e9",
-  "after": "43898eaf9858a110b6b2eb7a99f9d4ea4afb9c48634c56c8cd0f194689d50957"
+  "after": "7a27338e1db94dc8f014111dd660af8ad970b7af1dc4ed0c4045243ca9ab841a"
  },
  "index.html": {
   "status": "M",
   "before": "15af7213fab85c36a2957fcc776a6709057363c9ba3609a04a832e74f7fd03ad",
-  "after": "044cdabad72b4e9d7f0cde7872ca44154810277d61b23b8bf35695b97e6eba8f"
+  "after": "e7f702cf06dccaf136bf86e11609c42250cfc70c717d8f1fb99cafcc869507c4"
  },
  "stock-ui.js": {
   "status": "M",
   "before": "1760b59ea69e4d219ecd68bd736a9968fddd5f204f78cf36c888813ab75dab90",
   "after": "631668052f67ac7448feddee92c40d5fa785fc26b2c5b08a4ee74ea2b8df0a81"
  },
+ "styles.css": {
+  "status": "M",
+  "before": "d6746e1972442209043a27fc0d26a788a43067270cd054190ab38530b74be1e5",
+  "after": "8591f64b21fe16b0821bd426ace3a1a7d3faf8961ca0c7aa3efce143967a08c5"
+ },
  "sw.js": {
   "status": "M",
   "before": "a3ed565d0b2e29fd0410da08e021615f1e3ad3ea02f0583ec3997f8d0ffa21b3",
-  "after": "7c6c6a3de4b6f7c0b2c52d9e9bf81ca8d7b4906c58ffc4dcb8bae09f77487c7a"
+  "after": "4c651e61240607c2451efb5343883efcaa6bf0aa2487c507cc8ebca10ebef365"
  },
  "tests/capacity-overview.test.js": {
   "status": "M",
   "before": "8d1c65e2e104c12baf06593a501ed600bbf5270e61f99d14ddeba5202ecb2d05",
-  "after": "d3baf720bc904bb60a8aa416ef9b0f7fa2f90e881d0c79da0c7466eea0844ad2"
+  "after": "e45fccfd8cf9873cd02afc5f035afe91b46c28c23bf2b4286ee17f54afc5f5c1"
  }
 };
 function capacityRefreshOnly(rows,read){

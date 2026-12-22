@@ -47,3 +47,4 @@ validated public observations and display a notice. The map still uses its
 explicitly obtained stock snapshot, never polling Firestore; this timer only
 reads the small public size feed. The exact reviewed patch is independently
 scoped; all stock and permission tests still run.
+Only confirmed empty shelves (zero stock) have transparent backgrounds in the list and MAP; partial and unmeasured stock remains dark gray.

@@ -34,7 +34,7 @@ function showLegend(screen){
   if(screen.querySelector(".capacity-key")) return;
   const key=document.createElement("div");
   key.className="capacity-key";
-  for(const [state,text] of [["low","50%未満"],["middle","50%以上80%未満"],["high","80%以上"],["unknown","一部未計測・未計測"]]){
+  for(const [state,text] of [["empty","0%（空き）"],["low","0%超〜50%未満"],["middle","50%以上80%未満"],["high","80%以上"],["unknown","一部未計測・未計測"]]){
     const label=document.createElement("span");
     label.dataset.capacity=state;
     label.textContent=text;
@@ -156,6 +156,8 @@ export async function renderAll(items,current){
       const m=measure(b.dataset.shelf,grouped.get(b.dataset.shelf)||[],index);
       const {state,text,detail}=compactReading(m);
       b.dataset.capacity=state;
+      if(m?.total===0)b.dataset.condition="empty";
+      else delete b.dataset.condition;
       const existing=b.querySelector("[data-size-reading]");
       const label=existing||document.createElement("small");
       label.dataset.sizeReading="";
