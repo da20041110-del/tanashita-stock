@@ -1,6 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
+import {parseMeasuredPatterns} from '../capacity-core.js';
 
 const policy = new Set(['.github/workflows/validate.yml','scripts/release-scope.mjs','tests/release-scope.test.js','docs/release-checks.md']);
 const appearance = new Set(['styles.css','print-qr.html','manifest.webmanifest','icon.svg','apple-touch-icon.png','stock-icon-v2.webp']);
@@ -299,9 +300,89 @@ function capacityRefreshOnly(rows,read){
  return true;
 }
 
+// Exact reviewed installation of the independent measured pattern reader.
+// Product catalog, write transactions and deploy workflow stay unchanged.
+const capacityMeasuredFiles = {
+ "auth.js": {
+  "status": "M",
+  "before": "dcc00d3f0e1b7c72d7f0434e88e37e1aa411894ddf18b2b50767a57d48ce75c5",
+  "after": "7058a05dbeb2e48c4f900acf639407b32dfb4a4d107a90564be8b49e31cfe18a"
+ },
+ "capacity-core.js": {
+  "status": "M",
+  "before": "8e70eb2e64b06e565975df552c010c80eb150ddbf074edfd27ef85f8e6033c98",
+  "after": "0eb193ebbcfb9b534a3937e58cf78cc80ee69de7250fab96ecb7e0ca18a307ea"
+ },
+ "capacity-ui.js": {
+  "status": "M",
+  "before": "7a27338e1db94dc8f014111dd660af8ad970b7af1dc4ed0c4045243ca9ab841a",
+  "after": "6b61bf99ddd032bd405b4a7082f53726e21690f3565ae0a003956460cde77aee"
+ },
+ "index.html": {
+  "status": "M",
+  "before": "e7f702cf06dccaf136bf86e11609c42250cfc70c717d8f1fb99cafcc869507c4",
+  "after": "bca14fcfd82fa63c653c8a99d1b4b643966654d1bab68b80d60e83e21e866a87"
+ },
+ "stock-ui.js": {
+  "status": "M",
+  "before": "631668052f67ac7448feddee92c40d5fa785fc26b2c5b08a4ee74ea2b8df0a81",
+  "after": "8b117af253b65815766012e707b84ba142c90fe5cc5adadf129dbe4e1ea2bfa3"
+ },
+ "sw.js": {
+  "status": "M",
+  "before": "4c651e61240607c2451efb5343883efcaa6bf0aa2487c507cc8ebca10ebef365",
+  "after": "ecdf3992ed352deb1fc975641a8ed7805b27b216cb36c10ee1527ec33eb6cc97"
+ },
+ "tests/capacity-overview.test.js": {
+  "status": "M",
+  "before": "e45fccfd8cf9873cd02afc5f035afe91b46c28c23bf2b4286ee17f54afc5f5c1",
+  "after": "a213aaf73de9ccfc6ca5069b4bf583182b76f98da092dc4aa59d0e51323f4b8f"
+ },
+ "tests/capacity.test.js": {
+  "status": "M",
+  "before": "a4fff37f6f47a7e3988cee7d44cf9a287be87b4c290d33179557c9a83ab94334",
+  "after": "7dc277b31870d75d2ef92750ced1c9eaf17775f9997904ad39eb614801fd3caf"
+ },
+ "data/storage-patterns.json": {
+  "status": "A",
+  "before": null,
+  "after": "214492cf572e65a20dc1156786178374cecc1e4945ab7c0b3e2d26e49cd9707c"
+ },
+ "tests/measured-patterns.test.js": {
+  "status": "A",
+  "before": null,
+  "after": "ec13738b2efde6cd3b71298b46b009f078d60e4553e2603d40b28396ad1926d8"
+ }
+};
+function capacityMeasuredOnly(rows,read){
+ const paths=Object.keys(capacityMeasuredFiles);
+ if(rows.length!==paths.length+capacityPolicyFiles.length||!capacityPolicyFiles.every(path=>rows.some(r=>r.path===path&&r.status==='M')))return false;
+ for(const [path,pin] of Object.entries(capacityMeasuredFiles)){
+  if(!rows.some(r=>r.path===path&&r.status===pin.status))return false;
+  if(pin.before&&digest(read('base',path))!==pin.before)return false;
+  if(digest(read('head',path))!==pin.after)return false;
+ }
+ return true;
+}
+
+// Future data-only changes still run every stock, schema and rules test. The
+// entire before/after table must pass the same parser used in the capacity UI.
+// No other file or permission change is covered here.
+function measuredTableOnly(rows,read){
+ if(rows.length!==1||rows[0].status!=="M"||rows[0].path!=="data/storage-patterns.json")return false;
+ try{
+  for(const side of ["base","head"]){
+   const body=read(side,"data/storage-patterns.json");
+   if(body.length>100000)return false;
+   parseMeasuredPatterns(JSON.parse(body));
+  }
+  return true;
+ }catch{return false}
+}
+
 export function needsCatalogCheck(rows,read){
  if(!rows.length)return true;
- if(localNameSearchOnly(rows,read)||localPickingFeedbackOnly(rows,read)||capacityReleaseOnly(rows,read)||capacityExpansionOnly(rows,read)||capacityRefreshOnly(rows,read))return false;
+ if(localNameSearchOnly(rows,read)||localPickingFeedbackOnly(rows,read)||capacityReleaseOnly(rows,read)||capacityExpansionOnly(rows,read)||capacityRefreshOnly(rows,read)||capacityMeasuredOnly(rows,read)||measuredTableOnly(rows,read))return false;
  const policyOnly=rows.every(({path})=>policy.has(path));
  return rows.some(({status,path})=>{
   if(!['A','M'].includes(status))return true; // deletions, symlinks, renames etc. fail closed

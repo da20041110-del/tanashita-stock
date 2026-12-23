@@ -127,16 +127,19 @@ async function loadVerifiedFeed(request){
 // the public feed with a short cooldown, even when an active view rerenders.
 // Retain the last validated feed on a temporary failure, with a stale notice.
 export function createSizeRefresh(request=fetch,now=Date.now,interval=60000){
-  let baseline,previous=new Map(),pending,last,attemptAt=-Infinity;
+  let baseline,previous=new Map(),lastPatterns=[],pending,last,attemptAt=-Infinity;
   return function refresh(){
     if(pending)return pending;
     if(last&&now()-attemptAt<interval)return Promise.resolve(last);
     attemptAt=now();
     if(!baseline)baseline=loadBaseline(request).catch(error=>{baseline=null;throw error});
-    pending=Promise.all([baseline,loadVerifiedFeed(request).then(index=>({index,ok:true}),()=>({ok:false}))])
-      .then(([base,feed])=>{
+    pending=Promise.all([baseline,loadVerifiedFeed(request).then(index=>({index,ok:true}),()=>({ok:false})),
+      loadMeasuredPatterns(request).then(patterns=>({patterns,ok:true}),()=>({ok:false}))])
+      .then(([base,feed,patternFeed])=>{
         if(feed.ok)previous=feed.index;
-        last={index:mergeVerifiedSizes(base,previous),latest:feed.ok,checkedAt:now()};
+        if(patternFeed.ok)lastPatterns=patternFeed.patterns;
+        last={index:mergeVerifiedSizes(base,previous),patterns:lastPatterns,
+          latest:feed.ok,patternsLatest:patternFeed.ok,checkedAt:now()};
         return last;
       }).finally(()=>{pending=null});
     return pending;
@@ -147,11 +150,75 @@ export async function loadSizes(request=fetch){
   return (await createSizeRefresh(request)()).index;
 }
 
+// The independent, small data file contains category estimates, not exact-POS
+// official package measurements. Validate each reload as a unit; do not evaluate
+// code or regular expressions from the table.
+const normalizedTitle = s => s.normalize("NFKC").toLocaleLowerCase("ja").replace(/\s+/g,"");
+const exactKeys=(o,keys)=>o&&typeof o==="object"&&!Array.isArray(o)&&
+  Object.keys(o).sort().join(",")===[...keys].sort().join(",");
+const terms=(v,allowEmpty=false)=>Array.isArray(v)&&(allowEmpty||v.length>0)&&v.length<=100&&
+  v.every(t=>typeof t==="string"&&t.length<=100&&normalizedTitle(t).length>0)&&
+  new Set(v.map(normalizedTitle)).size===v.length;
+export function parseMeasuredPatterns(data){
+  if(!exactKeys(data,["version","patterns"])||data.version!==1||!Array.isArray(data.patterns)||data.patterns.length<1||data.patterns.length>100)throw Error("Invalid pattern table");
+  const seen=new Set();
+  return data.patterns.map(row=>{
+    if(!exactKeys(row,["key","label","names","posPrefixes","excludeTerms","dimensionsCm","source","measuredOn"])||
+       typeof row.key!=="string"||!(/^[a-z][a-z0-9_-]{0,39}$/).test(row.key)||seen.has(row.key)||
+       typeof row.label!=="string"||row.label.length>60||!row.label.trim()||
+       !terms(row.names)||!terms(row.excludeTerms,true)||!Array.isArray(row.posPrefixes)||
+       row.posPrefixes.length<1||row.posPrefixes.length>20||row.posPrefixes.some(p=>typeof p!=="string"||!/^\d{6,10}$/.test(p))||
+       new Set(row.posPrefixes).size!==row.posPrefixes.length||
+       row.source!=="store_measured_category_pattern"||typeof row.measuredOn!=="string"||
+       !/^\d{4}-\d{2}-\d{2}$/.test(row.measuredOn)||!Number.isFinite(Date.parse(row.measuredOn))||
+       new Date(row.measuredOn).toISOString().slice(0,10)!==row.measuredOn||
+       !exactKeys(row.dimensionsCm,["width","height","depth"]))throw Error("Invalid measured pattern");
+    const d=row.dimensionsCm, axes=[d.width,d.height,d.depth];
+    if(!axes.every(n=>typeof n==="number"&&Number.isFinite(n)&&n>0&&n<=300))throw Error("Invalid measured dimensions");
+    const liters=d.width*d.height*d.depth/1000;
+    if(!Number.isFinite(liters)||liters<=0||liters>1000)throw Error("Invalid measured volume");
+    seen.add(row.key);
+    return {key:row.key,label:row.label,names:row.names.map(normalizedTitle),
+      prefixes:[...row.posPrefixes],exclusions:row.excludeTerms.map(normalizedTitle),liters};
+  });
+}
+
+export function measuredPattern(pos,name,patterns=[]){
+  if(!validPos(pos)||typeof name!=="string")return null;
+  const title=normalizedTitle(name);
+  // Multi-item products need their own measured dimensions.
+  if(/セット|詰合|詰め合わせ|[0-9]+(?:枚|点|組|個|pack)/.test(title))return null;
+  const matches=patterns.filter(p=>p.prefixes.some(prefix=>pos.startsWith(prefix))&&
+    p.names.some(n=>title.includes(n))&&!p.exclusions.some(n=>title.includes(n)));
+  // Never guess when two category patterns apply to one POS.
+  if(matches.length!==1)return null;
+  const p=matches[0];
+  return {liters:p.liters,label:"店頭実測パターン概算（"+p.label+"）",method:"store_measured_category_pattern",pattern:p.key};
+}
+
+// Use the canonical product master by exact POS, not a free-text inventory name.
+// Individually verified sizes always take precedence.
+export function sizeForItem(sizes,pos,patterns=[],lookup=globalThis.stockCatalogLookup){
+  if(!sizes)return undefined;
+  return sizes.get(pos)??(typeof lookup==="function"?measuredPattern(pos,lookup(pos),patterns):null)??undefined;
+}
+
+async function loadMeasuredPatterns(request){
+  const r=await request("./data/storage-patterns.json",{
+    credentials:"omit",cache:"no-store",mode:"same-origin",redirect:"error",
+    referrerPolicy:"no-referrer",signal:AbortSignal.timeout(8000)
+  });
+  if(!r.ok)throw Error("Pattern table unavailable");
+  const body=await r.text();
+  if(body.length>100000)throw Error("Pattern table too large");
+  return parseMeasuredPatterns(JSON.parse(body));
+}
+
 export function missingReason(sizes,pos){
   return sizes ? "収納寸法が不明、または外寸のみでは判定困難" : "サイズ表を確認できません";
 }
 
-export function measure(id,items,sizes){
+export function measure(id,items,sizes,patterns=[]){
   const shelf=shelves.get(id);
   if(!shelf||!Array.isArray(items)) return null;
   let total=0, known=0, used=0;
@@ -162,7 +229,7 @@ export function measure(id,items,sizes){
     if(!Number.isSafeInteger(quantity)||quantity<0) return null;
     if(!quantity) continue;
     total+=quantity;
-    const size=sizes?.get(pos);
+    const size=sizeForItem(sizes,pos,patterns);
     if(!size){missing.add(pos);labels.add(missingReason(sizes,pos));continue}
     known+=quantity;
     used+=quantity*size.liters;
