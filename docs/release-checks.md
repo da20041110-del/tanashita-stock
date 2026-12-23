@@ -48,3 +48,19 @@ explicitly obtained stock snapshot, never polling Firestore; this timer only
 reads the small public size feed. The exact reviewed patch is independently
 scoped; all stock and permission tests still run.
 Only confirmed empty shelves (zero stock) have transparent backgrounds in the list and MAP; partial and unmeasured stock remains dark gray.
+
+### December 23 store-measured storage patterns
+Explicit user-supplied folded/storage dimensions in cm (W×H×D): bath towel
+22×7×32, face towel 15×7×19, pillowcase 20×20×4 (including Paffle).
+These are category estimates distinct from official exact-POS dimensions.
+Store these patterns in data/storage-patterns.json, independently of official
+size observations. Apply only when an individually verified size is absent,
+using a valid POS and the existing canonical product master. Exclude sets,
+distinct towel sizes, visibly bulky pillowcases and ambiguous matches.
+Refresh this small public table with the existing one-minute visible-screen
+refresh, no credentials, stored stock data, or new Firestore query. Validate
+the complete data file and keep the last validated data on transient failure.
+Future changes to only this file pass the same schema and all stock/rules
+tests, independently of whole-catalog freshness. Changes to catalog data,
+transactions, permissions or any other app function retain their existing
+checks. No new approval or permission exception is created.

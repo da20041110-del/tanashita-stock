@@ -106,7 +106,7 @@ test("missing or invalid optional feed preserves pinned baseline and requests no
   if(url.startsWith("/francfranc-product-finder/"))return new Response("bad");
   return new Response(bytes);
  });
- assert.equal(index.size,2266);assert.equal(calls.length,2);
+ assert.equal(index.size,2266);assert.equal(calls.length,3);
  assert.ok(calls.every(url=>!url.includes("?")&&!url.includes(pos)));
  await assert.rejects(loadSizes(async()=>({ok:false})));
 });

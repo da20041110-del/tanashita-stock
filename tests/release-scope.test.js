@@ -98,3 +98,25 @@ test('capacity recheck does not waive unrelated changes or arbitrary data logic'
  assert.equal(needsCatalogCheck(rows,read),true);
  for(const p of ['products.json','map-sizes-20261222.json','firestore.rules','stock-service.js','.github/workflows/deploy.yml'])assert.equal(needsCatalogCheck([...rows,row(p)],read),true);
 });
+
+
+test('store-measured patterns do not waive freshness for catalog edits, arbitrary logic or permissions',()=>{
+ const paths=['auth.js','capacity-core.js','capacity-ui.js','index.html','stock-ui.js','sw.js','tests/capacity-overview.test.js','tests/capacity.test.js','scripts/release-scope.mjs','tests/release-scope.test.js','docs/release-checks.md'];
+ const rows=[...paths.map(p=>row(p)),row('tests/measured-patterns.test.js','A'),row('data/storage-patterns.json','A')];
+ assert.equal(needsCatalogCheck(rows,read),true);
+ for(const p of ['products.json','map-sizes-20261222.json','firestore.rules','stock-service.js','.github/workflows/deploy.yml'])assert.equal(needsCatalogCheck([...rows,row(p)],read),true);
+});
+
+test('only validated standalone measured table updates are independent of whole catalog freshness',()=>{
+ const path='data/storage-patterns.json';
+ const valid=read('base',path);
+ const changed=JSON.parse(valid);
+ changed.patterns[0].dimensionsCm.width+=1;
+ const diff=(side,p)=>side==='head'&&p===path?JSON.stringify(changed):read(side,p);
+ const rows=[row(path)];
+ assert.equal(needsCatalogCheck(rows,diff),false);
+ for(const other of ['products.json','firestore.rules','stock-service.js','capacity-core.js','.github/workflows/deploy.yml'])assert.equal(needsCatalogCheck([...rows,row(other)],diff),true);
+ assert.equal(needsCatalogCheck([row(path,'D')],diff),true);
+ changed.patterns[0].dimensionsCm.width=-1;
+ assert.equal(needsCatalogCheck(rows,diff),true);
+});
