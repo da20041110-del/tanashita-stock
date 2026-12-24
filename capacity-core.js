@@ -227,8 +227,13 @@ export function masterColorModel(pos,name){
   if(!validPos(pos)||typeof name!=="string")return null;
   const title=name.normalize("NFKC").replace(/^[■●◆★]+/,"").trim();
   const m=title.match(/^(.+?)\s+(BK|WH|IV|PK|LPK|DPK|BL|LBL|DBL|GR|LGR|DGR|GY|LGY|DGY|BE|LBE|DBE|BR|LBR|DBR|PU|LPU|DPU|YE|OR|RD|NV|SV|GD|CL|MT|KH|NA)$/i)??title.match(/^(.+?[ぁ-んァ-ヶ一-龯ー々])(BK|WH|IV|PK|LPK|DPK|BL|LBL|DBL|GR|LGR|DGR|GY|LGY|DGY|BE|LBE|DBE|BR|LBR|DBR|PU|LPU|DPU|YE|OR|RD|NV|SV|GD|CL|MT|KH|NA)$/i);
-  if(!m||m[1].replace(/\s/g,"").length<5||/セット|詰合|詰め合わせ|[0-9]+(?:点|枚|個|組)|アソート/.test(m[1]))return null;
-  return {key:pos.slice(0,6)+":"+m[1].replace(/\s/g,"").toUpperCase(),color:m[2].toUpperCase()};
+  // Explicit combinations of two known color codes, not a generic suffix.
+  const codes="BK|WH|IV|PK|LPK|DPK|BL|LBL|DBL|GR|LGR|DGR|GY|LGY|DGY|BE|LBE|DBE|BR|LBR|DBR|PU|LPU|DPU|YE|OR|RD|NV|SV|GD|CL|MT|KH|NA";
+  const pair="("+codes+")[×xX]("+codes+")";
+  const dual=m?null:(title.match(new RegExp("^(.+?)\\s+"+pair+"$","i"))??title.match(new RegExp("^(.+?[ぁ-んァ-ヶ一-龯ー々])"+pair+"$","i")));
+  const model=m??dual;
+  if(!model||model[1].replace(/\s/g,"").length<5||/セット|詰合|詰め合わせ|[0-9]+(?:点|枚|個|組)|アソート/.test(model[1]))return null;
+  return {key:pos.slice(0,6)+":"+model[1].replace(/\s/g,"").toUpperCase(),color:(dual?dual[2]+"×"+dual[3]:model[2]).toUpperCase()};
 }
 // Separate exact-POS estimates. Real individual measurements win. A color-only
 // variant can use a verified same-model reference, labelled as an estimate.
@@ -250,6 +255,11 @@ export function parseStorageEstimates(data){
     }else if(r.kind==="barrot_cotton_thickness"){
       if(r.pos===r.sourcePos||!r.pos.startsWith("110517")||!r.sourcePos.startsWith("110517")||
          !/バロット.*ハンカチ/.test(r.sourceTitle)||r.widthMm!==250||r.depthMm!==250||r.heightMm!==3||r.sourceDepthMm!==250)throw Error("Invalid handkerchief reference");
+    }else if(r.kind==="master_model_initial"){
+      // One reviewed rigid initial mug model; no general letter inference.
+      if(r.sourcePos!=="1101090044871"||!["1101090044888","1101090044895","1101090044918","1101090044925","1101090044932","1101090044949","1101090044956","1101090044963","1101090044970"].includes(r.pos)||
+         r.sourceTitle.normalize("NFKC").replace(/\s/g,"")!=="イニシャルマグフラワー"||
+         r.widthMm!==115||r.depthMm!==87||r.heightMm!==107||r.sourceDepthMm!==87)throw Error("Invalid initial mug reference");
     }else if(r.kind==="master_model_color"){
       if(r.pos===r.sourcePos||r.pos.slice(0,6)!==r.sourcePos.slice(0,6)||r.sourceDepthMm!==r.depthMm)throw Error("Invalid master color reference");
     }else if(r.kind==="reference_flat_bag"){
@@ -265,6 +275,7 @@ export function parseStorageEstimates(data){
       label:bag?"バッグ収納厚3cm概算"+(r.pos!==r.sourcePos?"（同型）":""):
        r.kind==="archive_exact_geometry"?"取得済み公表寸法の概算":
        r.kind==="barrot_cotton_thickness"?"同シリーズ公表布厚参考概算":
+       r.kind==="master_model_initial"?"同型イニシャル違いの参考概算":
        r.kind==="master_model_color"?"商品名同型・色違いの参考概算":
        r.kind==="reference_flat_bag"?"ロゴトート同サイズ参考概算（収納厚3cm）":
        r.kind==="reviewed_exterior_3d"?"公表3辺の収納容量概算"+(r.pos!==r.sourcePos?"（同型）":""):
