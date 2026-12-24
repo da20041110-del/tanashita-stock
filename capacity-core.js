@@ -165,10 +165,12 @@ export function parseCatalog(data){
 }
 
 export async function loadBaseline(request=fetch){
-  const response=await request("./map-sizes-20261222.json",{
+  let response;
+  try{response=await request("./map-sizes-20261222.json",{
     credentials:"omit",cache:"no-store",mode:"same-origin",redirect:"error",signal:AbortSignal.timeout(8000),referrerPolicy:"no-referrer"
-  });
-  if(!response.ok) throw Error("Catalog unavailable");
+  })}catch{}
+  if(!response?.ok)response=await browserSizeCache("./map-sizes-20261222.json");
+  if(!response?.ok) throw Error("Catalog unavailable");
   const bytes=await response.arrayBuffer();
   const digest=await crypto.subtle.digest("SHA-256",bytes);
   const hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,"0")).join("");
@@ -270,45 +272,84 @@ export function parseStorageEstimates(data){
   }
   return out;
 }
-async function loadStorageEstimates(request){
-  const r=await request("./data/storage-estimates.json",{credentials:"omit",cache:"no-store",mode:"same-origin",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(8000)});
-  if(!r.ok)throw Error("Storage estimates unavailable");
-  const body=await r.text();if(body.length>2000000)throw Error("Storage estimates too large");
-  return parseStorageEstimates(JSON.parse(body));
+// Stable compact wire contract. New internal estimate methods do not require
+// a schema change or invalidate an older open screen. The deploy step creates
+// this only after parsing the full evidence table.
+export function parseStorageSnapshot(data){
+  if(!exactKeys(data,["version","count","rows"])||data.version!==2||!Array.isArray(data.rows)||
+     data.count!==data.rows.length||data.count<1||data.count>5000)throw Error("Invalid capacity snapshot");
+  const out=new Map();
+  for(const row of data.rows){
+    if(!Array.isArray(row)||row.length!==4)throw Error("Invalid capacity snapshot row");
+    const [pos,liters,label,method]=row;
+    if(!validPos(pos)||out.has(pos)||!Number.isFinite(liters)||liters<=0||liters>27000||
+       typeof label!=="string"||label.length>80||!label.includes("概算")||
+       typeof method!=="string"||! /^[a-z][a-z0-9_]{0,63}$/.test(method))throw Error("Invalid capacity snapshot value");
+    out.set(pos,{liters,label,method});
+  }
+  return out;
+}
+const PUBLIC_SIZE_CACHE_PREFIX="tanashita-public-capacity-v2:";
+const feeds={
+  verified:{path:"/francfranc-product-finder/data/verified-size-observations.json",max:10000000,parse:parseVerifiedUpdates},
+  patterns:{path:"./data/storage-patterns.json",max:100000,parse:parseMeasuredPatterns},
+  estimates:{path:"./data/storage-estimates-v2.json",max:1200000,parse:parseStorageSnapshot}
+};
+function browserPublicCache(){try{return globalThis.localStorage}catch{return null}}
+function parsePublicBody(body,feed){
+  if(typeof body!=="string"||body.length>feed.max)throw Error("Public size feed too large");
+  return feed.parse(JSON.parse(body));
+}
+function cachedPublicFeed(storage,key,feed,fallback){
+  try{const body=storage?.getItem(PUBLIC_SIZE_CACHE_PREFIX+key);return body?parsePublicBody(body,feed):fallback}catch{return fallback}
+}
+async function browserSizeCache(path){
+  // Only explicitly listed public file paths; not an inventory or auth cache.
+  if(!["./map-sizes-20261222.json",...Object.values(feeds).map(f=>f.path)].includes(path))return null;
+  try{return await globalThis.caches?.match(new URL(path,globalThis.location.href))}catch{return null}
+}
+async function loadPublicFeed(request,feed){
+  try{
+    const r=await request(feed.path,{credentials:"omit",cache:"no-store",mode:"same-origin",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(8000)});
+    if(!r.ok)throw Error("Public size feed unavailable");
+    const body=await r.text(),value=parsePublicBody(body,feed);
+    return {value,body,ok:r.headers?.get("X-Tanashita-Size-Fallback")!=="1"};
+  }catch{
+    // Even if the caller's fetch aborts, the install-time public data remains
+    // available directly from the browser cache. Validate again before use.
+    const r=await browserSizeCache(feed.path);
+    if(!r?.ok)throw Error("Public size feed unavailable");
+    const body=await r.text(),value=parsePublicBody(body,feed);
+    return {value,body,ok:false};
+  }
+}
+function savePublicFeed(storage,key,result){
+  if(!result.ok)return;
+  try{storage?.setItem(PUBLIC_SIZE_CACHE_PREFIX+key,result.body)}catch{}
 }
 export function mergeStorageEstimates(index,estimates){
   const result=new Map(index);
   for(const [pos,size] of estimates)if(!result.has(pos))result.set(pos,size);
   return result;
 }
-async function loadVerifiedFeed(request){
-  const r=await request("/francfranc-product-finder/data/verified-size-observations.json",{
-    credentials:"omit",cache:"no-store",mode:"same-origin",redirect:"error",
-    referrerPolicy:"no-referrer",signal:AbortSignal.timeout(8000)
-  });
-  if(!r.ok)throw Error("Unavailable");
-  const body=await r.text();
-  if(body.length>10_000_000)throw Error("Size feed too large");
-  return parseVerifiedUpdates(JSON.parse(body));
-}
-
-// Cache only the immutable, hash-pinned baseline for this session. Recheck
-// the public feed with a short cooldown, even when an active view rerenders.
-// Retain the last validated feed on a temporary failure, with a stale notice.
-export function createSizeRefresh(request=fetch,now=Date.now,interval=60000){
-  let baseline,previous=new Map(),lastPatterns=[],lastEstimates=new Map(),pending,last,attemptAt=-Infinity;
+// Public product dimensions only, no inventory, user name, auth or store list.
+// Retain validated feeds across both a temporary network failure and reload.
+export function createSizeRefresh(request=fetch,now=Date.now,interval=60000,storage=browserPublicCache()){
+  let baseline,previous=cachedPublicFeed(storage,"verified",feeds.verified,new Map()),
+      lastPatterns=cachedPublicFeed(storage,"patterns",feeds.patterns,[]),
+      lastEstimates=cachedPublicFeed(storage,"estimates",feeds.estimates,new Map()),
+      pending,last,attemptAt=-Infinity;
+  const refreshFeed=key=>loadPublicFeed(request,feeds[key]).then(result=>{savePublicFeed(storage,key,result);return result},()=>({ok:false}));
   return function refresh(){
     if(pending)return pending;
     if(last&&now()-attemptAt<interval)return Promise.resolve(last);
     attemptAt=now();
     if(!baseline)baseline=loadBaseline(request).catch(error=>{baseline=null;throw error});
-    pending=Promise.all([baseline,loadVerifiedFeed(request).then(index=>({index,ok:true}),()=>({ok:false})),
-      loadMeasuredPatterns(request).then(patterns=>({patterns,ok:true}),()=>({ok:false})),
-      loadStorageEstimates(request).then(index=>({index,ok:true}),()=>({ok:false}))])
+    pending=Promise.all([baseline,refreshFeed("verified"),refreshFeed("patterns"),refreshFeed("estimates")])
       .then(([base,feed,patternFeed,estimateFeed])=>{
-        if(feed.ok)previous=feed.index;
-        if(patternFeed.ok)lastPatterns=patternFeed.patterns;
-        if(estimateFeed.ok)lastEstimates=estimateFeed.index;
+        if(feed.ok||(!previous.size&&feed.value))previous=feed.value;
+        if(patternFeed.ok||(!lastPatterns.length&&patternFeed.value))lastPatterns=patternFeed.value;
+        if(estimateFeed.ok||(!lastEstimates.size&&estimateFeed.value))lastEstimates=estimateFeed.value;
         last={index:mergeStorageEstimates(mergeVerifiedSizes(base,previous),lastEstimates),patterns:lastPatterns,
           latest:feed.ok,patternsLatest:patternFeed.ok,estimatesLatest:estimateFeed.ok,checkedAt:now()};
         return last;
@@ -374,16 +415,7 @@ export function sizeForItem(sizes,pos,patterns=[],lookup=globalThis.stockCatalog
   return sizes.get(pos)??(typeof lookup==="function"?measuredPattern(pos,lookup(pos),patterns):null)??undefined;
 }
 
-async function loadMeasuredPatterns(request){
-  const r=await request("./data/storage-patterns.json",{
-    credentials:"omit",cache:"no-store",mode:"same-origin",redirect:"error",
-    referrerPolicy:"no-referrer",signal:AbortSignal.timeout(8000)
-  });
-  if(!r.ok)throw Error("Pattern table unavailable");
-  const body=await r.text();
-  if(body.length>100000)throw Error("Pattern table too large");
-  return parseMeasuredPatterns(JSON.parse(body));
-}
+
 
 export function missingReason(sizes,pos){
   return sizes ? "収納寸法が不明、または外寸のみでは判定困難" : "サイズ表を確認できません";
