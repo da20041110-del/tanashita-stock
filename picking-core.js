@@ -48,7 +48,10 @@ export async function changeItem(db,sdk,memoId,item,action,actor,owner,needed){
 
 export function parseCurrentCatalog(data,now=Date.now()){
  const checked=Date.parse(data?.checkedAt),source=Date.parse(data?.catalogGeneratedAt);
- if(data?.version!==1||!Number.isFinite(checked)||!Number.isFinite(source)||checked>now+300000||source>checked+300000||now-checked>72*3600000||now-source>96*3600000||!data.products||typeof data.products!=="object"||Array.isArray(data.products))throw Error("Current catalog unavailable");
+ const listing=Date.parse(data?.listingCheckedAt);
+ const freshSource=data?.version===1?now-source<=96*3600000:
+  data?.version===2&&Number.isFinite(listing)&&listing<=checked+300000&&now-listing<=72*3600000;
+ if(!freshSource||!Number.isFinite(checked)||!Number.isFinite(source)||checked>now+300000||source>checked+300000||now-checked>72*3600000||!data.products||typeof data.products!=="object"||Array.isArray(data.products))throw Error("Current catalog unavailable");
  const map=new Map();
  for(const [pos,name] of Object.entries(data.products)){
   if(!/^[0-9]{13}$/.test(pos)||typeof name!=="string"||!name.trim()||name.length>120)throw Error("Invalid catalog row");

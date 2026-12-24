@@ -1,20 +1,33 @@
 import {writeFile} from "node:fs/promises";
 import {pathToFileURL} from "node:url";
 const ORIGIN="https://francfranc.com";
-const CATALOG="https://da20041110-del.github.io/francfranc-product-finder/catalog.json";
+const BASE="https://da20041110-del.github.io/francfranc-product-finder/";
 const MAX_AGE=72*60*60*1000;
-const clean=s=>String(s||"").trim().replace(/&amp;/g,"&");
 function officialPath(value){
- try{const u=new URL(value);if(u.origin===ORIGIN&&/^\/products\/[^/]+\/?$/.test(u.pathname))return u.pathname.replace(/\/$/,"")}catch{}
+ try{const u=new URL(value);if(u.origin===ORIGIN&&!u.username&&!u.password&&!u.hash&&/^\/products\/[A-Za-z0-9][A-Za-z0-9_-]{0,199}\/?$/.test(u.pathname))return u.pathname.replace(/\/$/,"")}catch{}
  return null;
 }
-export function sitemapLocations(xml){
- if(typeof xml!=="string"||!/<(?:\w+:)?(?:sitemapindex|urlset)\b/i.test(xml)||!/<\/(?:\w+:)?(?:sitemapindex|urlset)>/i.test(xml))throw Error("Invalid sitemap");
- return [...xml.matchAll(/<(?:\w+:)?loc>\s*([^<]+?)\s*<\/(?:\w+:)?loc>/gi)].map(m=>clean(m[1]));
+// The finder's listAt is written only when discovery completed. Its urls
+// remains the last complete list while sitemapScan contains partial discovery.
+// Never treat sitemapScan.urls or last product checks as fresh listing evidence.
+export function completedListing(state,now=Date.now()){
+ if(state?.version!==1||!Number.isSafeInteger(state.listAt)||state.listAt<=0||
+    state.listAt>now+300000||now-state.listAt>MAX_AGE||
+    !state.urls||typeof state.urls!=="object"||Array.isArray(state.urls))throw Error("Official listing is stale or incomplete");
+ const entries=Object.entries(state.urls);
+ if(entries.length<500||entries.length>15000)throw Error("Unexpected official listing size");
+ const paths=new Set();
+ for(const [url,stamp] of entries){
+  const path=officialPath(url);
+  if(!path||url!==ORIGIN+path||!Number.isSafeInteger(stamp)||stamp<0||stamp>state.listAt)throw Error("Invalid official listing row");
+  paths.add(path);
+ }
+ return {paths,listingCheckedAt:new Date(state.listAt).toISOString()};
 }
-export function makeFeed(catalog,paths,now=Date.now()){
+export function makeFeed(catalog,state,now=Date.now()){
  const time=Date.parse(catalog?.generatedAt);
- if(!Number.isFinite(time)||time>now+300000||now-time>MAX_AGE||!Array.isArray(catalog.products)||paths.size<1)throw Error("Catalog is stale or incomplete");
+ if(!Number.isFinite(time)||time>now+300000||time<=0||!Array.isArray(catalog.products))throw Error("Invalid verified product catalog");
+ const {paths,listingCheckedAt}=completedListing(state,now);
  const map=new Map();
  const duplicates=new Set();
  for(const p of catalog.products){
@@ -28,33 +41,21 @@ export function makeFeed(catalog,paths,now=Date.now()){
  }
  for(const id of duplicates)map.delete(id);
  if(!map.size)throw Error("No current verified products");
- return {version:1,checkedAt:new Date(now).toISOString(),catalogGeneratedAt:catalog.generatedAt,products:Object.fromEntries([...map.entries()].sort((a,b)=>a[0].localeCompare(b[0])))};
+ // generatedAt is historical POS/name evidence, not the listing check time.
+ return {version:2,checkedAt:new Date(now).toISOString(),catalogGeneratedAt:catalog.generatedAt,listingCheckedAt,products:Object.fromEntries([...map.entries()].sort((a,b)=>a[0].localeCompare(b[0])))};
 }
-async function getText(url){
- const r=await fetch(url,{signal:AbortSignal.timeout(30000),redirect:"error",headers:{"User-Agent":"Stock catalog sync/1.0"}});
+async function getJson(path){
+ const r=await fetch(BASE+path,{signal:AbortSignal.timeout(30000),redirect:"error",cache:"no-store",credentials:"omit"});
  if(!r.ok)throw Error("HTTP "+r.status);
- const data=await r.text();if(data.length>25_000_000)throw Error("Response too large");return data;
-}
-async function getPaths(){
- const queue=[ORIGIN+"/sitemap.xml"],seen=new Set(),paths=new Set();
- while(queue.length){
-  const url=queue.shift();if(seen.has(url))continue;
-  if(seen.size>=80)throw Error("Sitemap limit");
-  seen.add(url);
-  const xml=await getText(url),locs=sitemapLocations(xml);
-  if(!locs.length)throw Error("Empty sitemap");
-  if(/<(?:\w+:)?sitemapindex\b/i.test(xml)){
-   for(const loc of locs){const u=new URL(loc);if(u.origin!==ORIGIN||!/^\/sitemap[^/]*\.xml$/.test(u.pathname))throw Error("Unexpected sitemap link");queue.push(u.href)}
-  }else for(const loc of locs){const p=officialPath(loc);if(p)paths.add(p)}
- }
- if(paths.size<500)throw Error("Too few official product URLs");
- return paths;
+ const data=await r.text();if(data.length>25_000_000)throw Error("Response too large");return JSON.parse(data);
 }
 async function main(){
- const [catalog,paths]=await Promise.all([getText(CATALOG).then(JSON.parse),getPaths()]);
- const feed=makeFeed(catalog,paths);
+ // Both sources are public, already verified and published by the finder.
+ // This build does not make any additional requests to the official site.
+ const [catalog,state]=await Promise.all([getJson("catalog.json"),getJson("data/catalog-refresh-progress.json")]);
+ const feed=makeFeed(catalog,state);
  if(Object.keys(feed.products).length<500)throw Error("Too few matched products");
  await writeFile("picking-current.json",JSON.stringify(feed));
- console.log("Current official URLs:",paths.size,"verified candidates:",Object.keys(feed.products).length);
+ console.log("Official listing checked:",feed.listingCheckedAt,"verified candidates:",Object.keys(feed.products).length);
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await main();
