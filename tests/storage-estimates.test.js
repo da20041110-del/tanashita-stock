@@ -4,7 +4,9 @@ import fs from "node:fs";
 import {flatBagDimensions,shapeExteriorDimensions,reviewedExteriorDimensions,explicitStorageDimensions,masterColorModel,parseStorageEstimates,mergeStorageEstimates,parseVerifiedUpdates,loadBaseline,createSizeRefresh,measure} from "../capacity-core.js";
 import {compactReading} from "../capacity-ui.js";
 const table=JSON.parse(fs.readFileSync(new URL("../data/storage-estimates.json",import.meta.url)));
+import {buildCapacityFeed} from "../scripts/build-capacity-feed.mjs";
 const sizes=parseStorageEstimates(table);
+const {snapshot}=buildCapacityFeed(table);
 const bag="1106010030545", dish="1101090081494";
 const source={pos:bag,title:"ロゴトート 2 S",sourceUrl:"https://francfranc.com/products/"+bag,
  sourceType:"live_page_verified_pos",checkedAt:"2026-12-19T21:43:40.418Z",material:"コットン",
@@ -39,7 +41,7 @@ test("capacity uses estimates without treating unknown products as empty, and re
  const refresh=createSizeRefresh(async(url,opts)=>{
   assert.equal(opts.cache,"no-store");assert.equal(opts.credentials,"omit");
   if(url==="./map-sizes-20261222.json")return new Response(bytes);
-  if(url==="./data/storage-estimates.json")return broken?new Response("",{status:503}):Response.json(table);
+  if(url==="./data/storage-estimates-v2.json")return broken?new Response("",{status:503}):Response.json(snapshot);
   return new Response("",{status:503});
  },()=>now);
  const a=await refresh();assert.equal(a.estimatesLatest,true);assert.equal(a.index.get(bag).liters,4.551);

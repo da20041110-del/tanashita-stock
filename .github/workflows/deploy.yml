@@ -54,6 +54,13 @@ jobs:
         continue-on-error: true
         run: node scripts/build-picking-catalog.mjs
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build stable compact capacity feed and legacy compatibility table
+        run: node scripts/build-capacity-feed.mjs --publish
+
       - name: Stamp immutable release identifier
         run: |
           python3 - <<'PY'
@@ -64,6 +71,11 @@ jobs:
           s = p.read_text()
           assert 'content="development"' in s and 'Build development' in s
           p.write_text(s.replace('name="app-release" content="development"', f'name="app-release" content="{sha}"').replace('Build development', 'Build '+sha[:8]))
+          for name in ("index.html","auth.js","stock-ui.js","capacity-ui.js","sw.js"):
+              module = Path(name)
+              source = module.read_text()
+              assert "v=capacity-release" in source
+              module.write_text(source.replace("v=capacity-release", "v="+sha))
           sw = Path("sw.js")
           sw.write_text(sw.read_text().replace('shell-auto-development', 'shell-'+sha))
           Path("release.json").write_text(json.dumps({"id":sha}))

@@ -60,7 +60,7 @@ test("a visible capacity screen refreshes the public sizes and updates gray with
  Date.now=()=>time;
  globalThis.fetch=async(url,options)=>{
   assert.equal(options.credentials,"omit");assert.equal(options.cache,"no-store");
-  if(url==="./data/storage-patterns.json"||url==="./data/storage-estimates.json")return new Response("",{status:503});
+  if(url==="./data/storage-patterns.json"||url==="./data/storage-estimates-v2.json")return new Response("",{status:503});
   if(!url.startsWith("/francfranc-product-finder/")){baseCalls++;return new Response(bytes)}
   calls++;
   if(!online)return new Response("",{status:503});
