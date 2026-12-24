@@ -33,6 +33,33 @@ export function reason(row){
   return null;
 }
 
+// User-approved storage estimate: a flexible bag laid flat occupies its
+// published width × body height × 30 mm. Do not apply to structured bags,
+// heavily padded bags, travel/luggage, accessories or deep gussets.
+export function flatBagDimensions(row){
+  const title=String(row?.title||"").normalize("NFKC"),material=String(row?.material||"").normalize("NFKC"),text=String(row?.sizeText||"").normalize("NFKC");
+  if(!/トート|エコバッグ|ワンハンドルバッグ|チャンキーミニバッグ/.test(title)||
+     /キャリー|トラベル|バニティ|スクエア|保冷|PC|パソコン|バッグインバッグ|チャーム|セット|ファー|ボア|キルト|キルティング|ランチ|バスケット|レザー|ハード/.test(title)||
+     !/コットン|綿|ポリエステル|ナイロン|レーヨン|アクリル|麻/.test(material)||
+     /合成皮革|合皮|本革|牛革|中綿|中わた|ウレタンフォーム|硬質|ストロー|ラタン/.test(material)||
+     /拡張前|拡張後|サイズ違い|チャーム:/.test(text))return null;
+  if(row.packageDims||row.method==="official_package_dimensions"||row.method==="official_folded_dimensions")return null;
+  let w=row.productDims?.widthMm,h=row.productDims?.heightMm,d=row.productDims?.depthMm??null;
+  if(!Number.isFinite(w)||!Number.isFinite(h)){
+    // One explicitly labelled W/H pair, with millimetre unit, no inferred axes.
+    const m=text.match(/^\s*(?:約\s*)?W\s*(\d+(?:\.\d+)?)\s*[×xX]\s*H\s*(\d+(?:\.\d+)?)\s*mm/i);
+    if(!m)return null;
+    w=Number(m[1]);h=Number(m[2]);d=null;
+  }
+  if(![w,h].every(n=>Number.isFinite(n)&&n>=80&&n<=800)||
+     d!==null&&(!Number.isFinite(d)||d<0||d>150))return null;
+  return {widthMm:w,heightMm:h,sourceDepthMm:d,depthMm:30};
+}
+function estimatedBag(row){
+  const d=flatBagDimensions(row);
+  if(!d)return null;
+  return {liters:d.widthMm*d.heightMm*30/1e6,label:"バッグ収納厚3cm概算",method:"flat_bag_30mm"};
+}
 function validPos(pos){
   if(typeof pos!=="string" || !/^\d{13}$/.test(pos)) return false;
   return [...pos].reduce((sum,d,i)=>sum+Number(d)*(i%2?3:1),0)%10===0;
@@ -95,11 +122,13 @@ export function parseVerifiedUpdates(data,now=Date.now()){
        !Number.isFinite(checked)||checked>stamp||checked<=0)throw Error("Invalid source");
     seen.add(r.pos);
     // Only use supported, measured storage dimensions, never inferred thickness.
-    if(!methods.has(r.method)||r.confidence==="estimated")continue;
-    const row={...r,status:"calculated",freshness:"current"};
-    const normalized=parseCatalog({version:1,targetCount:1,rows:[row]}).get(r.pos);
-    if(reason(row))continue;
-    if(normalized)safe.set(r.pos,{...normalized,method:r.method});
+    if(methods.has(r.method)&&r.confidence!=="estimated"){
+      const row={...r,status:"calculated",freshness:"current"};
+      const normalized=parseCatalog({version:1,targetCount:1,rows:[row]}).get(r.pos);
+      if(!reason(row)&&normalized){safe.set(r.pos,{...normalized,method:r.method});continue;}
+    }
+    const bag=estimatedBag(r);
+    if(bag)safe.set(r.pos,bag);
   }
   return safe;
 }
@@ -111,6 +140,38 @@ export function mergeVerifiedSizes(baseline,updates){
       ["official_package_dimensions","official_folded_dimensions"].includes(size.method)))sizes.set(pos,size);
   }
   return sizes;
+}
+// Separate exact-POS estimates. Real individual measurements win. A color-only
+// variant can use a verified same-model reference, labelled as an estimate.
+export function parseStorageEstimates(data){
+  if(!exactKeys(data,["version","rows"])||data.version!==1||!Array.isArray(data.rows)||data.rows.length>5000)throw Error("Invalid storage estimates");
+  const out=new Map();
+  for(const r of data.rows){
+    if(!exactKeys(r,["pos","sourcePos","sourceUrl","sourceTitle","checkedAt","kind","widthMm","heightMm","depthMm","sourceDepthMm"])||
+      !validPos(r.pos)||!validPos(r.sourcePos)||out.has(r.pos)||r.sourceUrl!=="https://francfranc.com/products/"+r.sourcePos||
+      typeof r.sourceTitle!=="string"||!r.sourceTitle.trim()||r.sourceTitle.length>250||
+      !Number.isFinite(Date.parse(r.checkedAt))||Date.parse(r.checkedAt)<=0||Date.parse(r.checkedAt)>Date.now()+60000||
+      ![r.widthMm,r.heightMm,r.depthMm].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=1000))throw Error("Invalid exact estimate row");
+    const bag=r.kind==="flat_bag_30mm";
+    if(bag){
+      if(r.depthMm!==30||r.widthMm<80||r.heightMm<80||r.widthMm>800||r.heightMm>800||
+         r.sourceDepthMm!==null&&(!Number.isFinite(r.sourceDepthMm)||r.sourceDepthMm<0||r.sourceDepthMm>150))throw Error("Invalid bag estimate");
+    }else if(r.kind!=="same_model_color"||r.pos===r.sourcePos||r.sourceDepthMm!==r.depthMm)throw Error("Invalid color estimate");
+    out.set(r.pos,{liters:r.widthMm*r.heightMm*r.depthMm/1e6,
+      label:bag?"バッグ収納厚3cm概算"+(r.pos!==r.sourcePos?"（同型）":""):"同型・色違いの外寸概算",method:r.kind});
+  }
+  return out;
+}
+async function loadStorageEstimates(request){
+  const r=await request("./data/storage-estimates.json",{credentials:"omit",cache:"no-store",mode:"same-origin",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(8000)});
+  if(!r.ok)throw Error("Storage estimates unavailable");
+  const body=await r.text();if(body.length>2000000)throw Error("Storage estimates too large");
+  return parseStorageEstimates(JSON.parse(body));
+}
+export function mergeStorageEstimates(index,estimates){
+  const result=new Map(index);
+  for(const [pos,size] of estimates)if(!result.has(pos))result.set(pos,size);
+  return result;
 }
 async function loadVerifiedFeed(request){
   const r=await request("/francfranc-product-finder/data/verified-size-observations.json",{
@@ -127,19 +188,21 @@ async function loadVerifiedFeed(request){
 // the public feed with a short cooldown, even when an active view rerenders.
 // Retain the last validated feed on a temporary failure, with a stale notice.
 export function createSizeRefresh(request=fetch,now=Date.now,interval=60000){
-  let baseline,previous=new Map(),lastPatterns=[],pending,last,attemptAt=-Infinity;
+  let baseline,previous=new Map(),lastPatterns=[],lastEstimates=new Map(),pending,last,attemptAt=-Infinity;
   return function refresh(){
     if(pending)return pending;
     if(last&&now()-attemptAt<interval)return Promise.resolve(last);
     attemptAt=now();
     if(!baseline)baseline=loadBaseline(request).catch(error=>{baseline=null;throw error});
     pending=Promise.all([baseline,loadVerifiedFeed(request).then(index=>({index,ok:true}),()=>({ok:false})),
-      loadMeasuredPatterns(request).then(patterns=>({patterns,ok:true}),()=>({ok:false}))])
-      .then(([base,feed,patternFeed])=>{
+      loadMeasuredPatterns(request).then(patterns=>({patterns,ok:true}),()=>({ok:false})),
+      loadStorageEstimates(request).then(index=>({index,ok:true}),()=>({ok:false}))])
+      .then(([base,feed,patternFeed,estimateFeed])=>{
         if(feed.ok)previous=feed.index;
         if(patternFeed.ok)lastPatterns=patternFeed.patterns;
-        last={index:mergeVerifiedSizes(base,previous),patterns:lastPatterns,
-          latest:feed.ok,patternsLatest:patternFeed.ok,checkedAt:now()};
+        if(estimateFeed.ok)lastEstimates=estimateFeed.index;
+        last={index:mergeStorageEstimates(mergeVerifiedSizes(base,previous),lastEstimates),patterns:lastPatterns,
+          latest:feed.ok,patternsLatest:patternFeed.ok,estimatesLatest:estimateFeed.ok,checkedAt:now()};
         return last;
       }).finally(()=>{pending=null});
     return pending;
