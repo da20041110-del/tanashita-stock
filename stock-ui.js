@@ -17,8 +17,8 @@ export function installStockUi(db){
    if(p)$("pendingStockInfo").textContent=(p.type==="IN"?"入庫":"出庫")+" No."+p.shelfNo+" / "+p.name+" / "+p.quantity+"個 / "+p.staffName;
   }catch{pendingPanel.hidden=false;$("pendingStockInfo").textContent="登録の復元情報を読み込めません。管理者に確認してください。";$("retryStockButton").disabled=true}
  };
- // The map never subscribes. Only a deliberate button press reads a bounded snapshot.
- const mapLimit=200;
+ // Match the complete active-stock query used by the all-shelf list.
+ // A deliberate button press reads one confirmed snapshot; no polling or listener.
  let mapActive=false, capacityRequested=false, revision=0, retryAfter=0;
  const mapButton=$("loadMapCapacity");
  function clearMap(message,markUnknown=false){
@@ -52,13 +52,9 @@ export function installStockUi(db){
   const token=revision;
   const current=()=>signedIn&&mapActive&&token===revision;
   try{
-   const snap=await sdk.getDocsFromServer(query(collection(db,"stock"),where("quantity",">",0),limit(mapLimit+1)));
+   const snap=await sdk.getDocsFromServer(query(collection(db,"stock"),where("quantity",">",0)));
    if(!current())return;
    if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)throw Error("Unconfirmed snapshot");
-   if(snap.docs.length>mapLimit){
-    clearMap("在庫が"+mapLimit+"件を超えたため全体は未計測です。棚番号をタップして個別に確認してください。",true);
-    return;
-   }
    const items=snap.docs.map(d=>d.data());
    if(items.some(x=>!x||typeof x.shelfNo!=="string"||!/^(0[1-9]|[1-7][0-9])$/.test(x.shelfNo)||
       !Number.isSafeInteger(x.quantity)||x.quantity<=0))throw Error("Invalid inventory");
@@ -66,7 +62,7 @@ export function installStockUi(db){
    const ui=await import("./capacity-ui.js?v=capacity-release");
    if(!current())return;
    await ui.renderMap(items,current);
-   if(current())$("mapAsOf").textContent=time+" 在庫取得時点（在庫の自動再取得なし）";
+   if(current())$("mapAsOf").textContent=time+" 在庫取得時点（"+items.length+"件・在庫の自動再取得なし）";
   }catch{
    if(current())clearMap("在庫・容量を確認できず未計測です。通信状態と利用許可を確認してください。",true);
   }finally{

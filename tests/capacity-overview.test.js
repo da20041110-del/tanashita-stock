@@ -24,11 +24,17 @@ test("full 79-card overview and tank map agree, counts survive, stale views are 
  globalThis.fetch=async url=>url.startsWith("/francfranc-product-finder/")?new Response("",{status:404}):new Response(bytes);
  try{
   const q50=Math.ceil(91.875*.50/size.liters),q80=Math.ceil(91.875*.80/size.liters);
-  const items=[{shelfNo:"02",pos,quantity:q50},{shelfNo:"03",pos,quantity:q80},{shelfNo:"04",pos:"0000000000048",quantity:1}];
+  const items=[{shelfNo:"02",pos,quantity:q50},{shelfNo:"03",pos,quantity:q80},{shelfNo:"04",pos:"0000000000048",quantity:1},
+   ...[...index.keys()].filter(p=>p!==pos).slice(0,250).map(pos=>({shelfNo:"03",pos,quantity:1})),
+   {shelfNo:"79",pos,quantity:1}];
+  assert.ok(items.length>200);
   await renderAll(items,()=>true);await renderMap(items,()=>true);
   assert.equal(cards.length,79);
   assert.deepEqual(cards.slice(0,4).map(b=>b.dataset.capacity),["low","middle","high","unknown"]);
   assert.deepEqual(mapCards.slice(0,4).map(b=>b.dataset.capacity),["low","middle","high","unknown"]);
+  assert.deepEqual(mapCards.map(b=>b.dataset.capacity),cards.map(b=>b.dataset.capacity));
+  assert.equal(mapCards.at(-1).dataset.condition,"known");
+  assert.equal(mapCards.at(-1).dataset.capacity,"low");
   assert.ok(cards.every(b=>b.textContent.includes("種類 / 個")&&b.children.length===1));
   assert.match(cards[0].children[0].textContent,/0%/);
   assert.equal(cards[0].dataset.condition,"empty");
