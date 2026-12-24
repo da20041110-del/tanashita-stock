@@ -118,6 +118,101 @@
       },
       "source": "store_measured_category_pattern",
       "measuredOn": "2026-12-23"
+    },
+    {
+      "key": "barrot_hankie",
+      "label": "バロット ハンカチ",
+      "names": [
+        "バロット抗菌防臭ハンカチ",
+        "バロットハンカチ"
+      ],
+      "posPrefixes": [
+        "110517"
+      ],
+      "excludeTerms": [
+        "セット",
+        "詰合",
+        "詰め合わせ",
+        "ハーフ",
+        "ミニハンカチ",
+        "大判ハンカチ"
+      ],
+      "dimensionsCm": {
+        "width": 13,
+        "height": 15,
+        "depth": 1.5
+      },
+      "source": "store_measured_category_pattern",
+      "measuredOn": "2026-12-24"
+    },
+    {
+      "key": "duvet_single",
+      "label": "掛け布団カバー S",
+      "names": [
+        "掛け布団カバーS",
+        "掛布団カバーS",
+        "掛けふとんカバーS",
+        "掛けフトンカバーS"
+      ],
+      "posPrefixes": [
+        "110203"
+      ],
+      "excludeTerms": [
+        "セット",
+        "詰合",
+        "詰め合わせ",
+        "こたつ",
+        "中わた",
+        "中綿",
+        "布団カバー付き",
+        "布団カバー一体",
+        "布団カバーSD",
+        "布団カバーSS"
+      ],
+      "dimensionsCm": {
+        "width": 20,
+        "height": 38,
+        "depth": 5
+      },
+      "source": "store_measured_category_pattern",
+      "measuredOn": "2026-12-24"
+    },
+    {
+      "key": "duvet_double",
+      "label": "掛け布団カバー W（ダブル）",
+      "names": [
+        "掛け布団カバーD",
+        "掛布団カバーD",
+        "掛けふとんカバーD",
+        "掛けフトンカバーD",
+        "掛け布団カバーW",
+        "掛布団カバーW"
+      ],
+      "posPrefixes": [
+        "110203"
+      ],
+      "excludeTerms": [
+        "セット",
+        "詰合",
+        "詰め合わせ",
+        "こたつ",
+        "中わた",
+        "中綿",
+        "布団カバー付き",
+        "布団カバー一体",
+        "布団カバーSD",
+        "布団カバーSS",
+        "布団カバーWD",
+        "布団カバーDD",
+        "布団カバーWK"
+      ],
+      "dimensionsCm": {
+        "width": 20,
+        "height": 38,
+        "depth": 8
+      },
+      "source": "store_measured_category_pattern",
+      "measuredOn": "2026-12-24"
     }
   ]
 }
