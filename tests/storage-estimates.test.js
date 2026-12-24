@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {flatBagDimensions,shapeExteriorDimensions,parseStorageEstimates,mergeStorageEstimates,parseVerifiedUpdates,loadBaseline,createSizeRefresh,measure} from "../capacity-core.js";
+import {flatBagDimensions,shapeExteriorDimensions,reviewedExteriorDimensions,parseStorageEstimates,mergeStorageEstimates,parseVerifiedUpdates,loadBaseline,createSizeRefresh,measure} from "../capacity-core.js";
 import {compactReading} from "../capacity-ui.js";
 const table=JSON.parse(fs.readFileSync(new URL("../data/storage-estimates.json",import.meta.url)));
 const sizes=parseStorageEstimates(table);
@@ -24,7 +24,7 @@ test("reviewed bag and same-model color reference estimates are distinct, prior 
  const official={liters:2,label:"梱包",method:"official_package_dimensions"};
  assert.equal(mergeStorageEstimates(new Map([[bag,official]]),sizes).get(bag),official);
  for(const pos of ["1101090081562","1101090081296","1101090081234","1101090081326","1101090081340"])assert.ok(sizes.has(pos));
- assert.ok(sizes.has("1106010032181"));assert.ok(!sizes.has("1106010031122"));
+ assert.ok(sizes.has("1106010032181"));assert.ok(!sizes.has("1106010031078"));
  for(const change of [r=>r.rows[0].pos="123",r=>r.rows[0].sourceUrl="https://example.com/products/123",r=>r.rows[0].depthMm=0,r=>r.rows.push(r.rows[0]),r=>{r.rows.find(x=>x.kind==="flat_bag_30mm").depthMm=31},r=>{r.rows.find(x=>x.kind==="same_model_color").sourcePos=r.rows.find(x=>x.kind==="same_model_color").pos}]){const data=structuredClone(table);change(data);assert.throws(()=>parseStorageEstimates(data))}
 });
 test("capacity uses estimates without treating unknown products as empty, and retains data on failure",async()=>{
@@ -33,7 +33,7 @@ test("capacity uses estimates without treating unknown products as empty, and re
  const merged=mergeStorageEstimates(baseline,sizes);
  const m=measure("39",[{pos:bag,quantity:2},{pos:dish,quantity:1}],merged);
  assert.equal(m.known,3);assert.ok(Math.abs(m.used-(4.551*2+.36))<1e-9);
- const partial=measure("39",[{pos:bag,quantity:1},{pos:"1106010031122",quantity:1}],merged);
+ const partial=measure("39",[{pos:bag,quantity:1},{pos:"1106010031078",quantity:1}],merged);
  assert.equal(partial.known,1);assert.equal(compactReading(partial).state,"unknown");
  let broken=false,now=Date.now();
  const refresh=createSizeRefresh(async(url,opts)=>{
@@ -61,4 +61,17 @@ test("shape-holding pouches use actual official three-axis dimensions, not infer
  assert.match(sizes.get("1106080062194").label,/同型/);
  const invalid=structuredClone(table);invalid.rows.find(x=>x.kind==="shape_exterior_3d").depthMm=30;
  assert.throws(()=>parseStorageEstimates(invalid));
+});
+
+test("approved logo tote reference sizes remain approximate and eligible for both S/M",()=>{
+ for(const pos of ["1106010032136","1106010030569"]){assert.equal(sizes.get(pos).liters,4.551);assert.match(sizes.get(pos).label,/参考概算/)}
+ for(const pos of ["1106010032198","1106010031122","1106010031139","1106010031092","1106010031115","1106010032211"]){assert.equal(sizes.get(pos).liters,3.96);assert.match(sizes.get(pos).label,/参考概算/)}
+ const bad=structuredClone(table);bad.rows.find(r=>r.kind==="reference_flat_bag").widthMm=999;assert.throws(()=>parseStorageEstimates(bad));
+});
+test("explicit three-axis thin textile or gift exterior, no assumed thickness or component geometry",()=>{
+ const r={title:"クッションカバー",method:"official_product_bounding_box",confidence:"approximate",sizeText:"W450×D450×H10mm",productDims:{widthMm:450,depthMm:450,heightMm:10}};
+ assert.deepEqual(reviewedExteriorDimensions(r),{widthMm:450,depthMm:450,heightMm:10,sourceDepthMm:450});
+ for(const bad of [{...r,sizeText:"W450×D450mm"},{...r,title:"クッションヌード"},{...r,title:"クッションカバー 2枚セット"},{...r,title:"枕カバー"},{...r,sizeText:"各W450×D450×H10mm"},{...r,productDims:{...r.productDims,heightMm:1}}])assert.equal(reviewedExteriorDimensions(bad),null);
+ assert.equal(sizes.get("1102010044759").liters,2.025);
+ assert.match(sizes.get("1102010044759").label,/公表3辺の収納容量概算/);
 });
