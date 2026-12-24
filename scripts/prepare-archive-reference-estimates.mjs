@@ -3,7 +3,7 @@
 // Usage: node scripts/prepare-archive-reference-estimates.mjs OLD NEW INCREMENT
 import fs from "node:fs";
 import assert from "node:assert/strict";
-import {reason,flatBagDimensions,shapeExteriorDimensions,reviewedExteriorDimensions,parseCatalog,loadBaseline,parseVerifiedUpdates,mergeVerifiedSizes,parseStorageEstimates,mergeStorageEstimates,parseMeasuredPatterns,sizeForItem,masterColorModel} from "../capacity-core.js";
+import {reason,flatBagDimensions,shapeExteriorDimensions,reviewedExteriorDimensions,explicitStorageDimensions,parseCatalog,loadBaseline,parseVerifiedUpdates,mergeVerifiedSizes,parseStorageEstimates,mergeStorageEstimates,parseMeasuredPatterns,sizeForItem,masterColorModel} from "../capacity-core.js";
 const j=p=>JSON.parse(fs.readFileSync(p,"utf8"));
 const [old,latest,increment]=process.argv.slice(2).map(j);
 const master=j("products.json"),oldTable=j("data/storage-estimates.json"),patterns=parseMeasuredPatterns(j("data/storage-patterns.json"));
@@ -17,7 +17,8 @@ for(const r of [...old.rows,...latest.rows,...increment.rows]){
 }
 const table=new Map(oldTable.rows.map(x=>[x.pos,x]));
 function evidence(r){
- let d=flatBagDimensions(r);if(d)return {kind:"flat_bag_30mm",d};
+ let d=explicitStorageDimensions(r);if(d)return {kind:"archive_exact_geometry",d};
+ d=flatBagDimensions(r);if(d)return {kind:"flat_bag_30mm",d};
  d=shapeExteriorDimensions(r);if(d)return {kind:"shape_exterior_3d",d};
  d=reviewedExteriorDimensions(r);if(d)return {kind:"reviewed_exterior_3d",d};
  const row={...r,status:"calculated",freshness:"current"};
@@ -57,7 +58,20 @@ for(const [pos,p] of Object.entries(master)){
  const d={widthMm:ref.d.widthMm,heightMm:ref.d.heightMm,depthMm:ref.d.depthMm,sourceDepthMm:ref.d.depthMm};
  table.set(pos,pack(pos,ref.r,"master_model_color",d));variant++;
 }
+// Same specific cotton handkerchief series. Only items with individually
+// confirmed 250×250 mm and cotton material receive the largest actually
+// published 3 mm thickness from the same series. No unobserved names included.
+const plain=s=>String(s||"").normalize("NFKC").replace(/\s/g,"");
+const sameHank=r=>r.pos.startsWith("110517")&&/バロット.*ハンカチ/.test(r.title)&&
+ [ "コットン","綿" ].includes(plain(r.material));
+const hankRef=[...obs.values()].filter(r=>sameHank(r)&&plain(r.sizeText)==="W250×D250×H3mm"&&
+ r.productDims?.widthMm===250&&r.productDims?.depthMm===250&&r.productDims?.heightMm===3).sort((a,b)=>a.pos.localeCompare(b.pos))[0];
+let hankCount=0;
+if(hankRef)for(const [pos,r] of obs){
+ if(!sameHank(r)||plain(r.sizeText)!=="W250×D250mm"||unchanged(pos)||table.has(pos))continue;
+ table.set(pos,pack(pos,hankRef,"barrot_cotton_thickness",{widthMm:250,depthMm:250,heightMm:3,sourceDepthMm:250}));hankCount++;
+}
 const rows=[...table.values()].sort((a,b)=>a.pos.localeCompare(b.pos));const result={version:1,rows};parseStorageEstimates(result);
 for(const r of oldTable.rows)assert.deepEqual(table.get(r.pos),r);
 fs.writeFileSync("data/storage-estimates.json",'{\n  "version": 1,\n  "rows": [\n'+rows.map(x=>"    "+JSON.stringify(x)).join(",\n")+"\n  ]\n}\n");
-console.log({previous:oldTable.rows.length,direct,variant,total:rows.length});
+console.log({previous:oldTable.rows.length,direct,variant,hankCount,total:rows.length});
