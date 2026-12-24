@@ -1,4 +1,4 @@
-import {measure,createSizeRefresh,missingReason,sizeForItem} from "./capacity-core.js?v=estimates1";
+import {measure,createSizeRefresh,missingReason,sizeForItem} from "./capacity-core.js?v=estimates2";
 
 const unavailable="サイズ表を取得・検証できません。寸法を確認できない商品は未計測です。";
 let refresh;

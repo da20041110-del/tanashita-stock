@@ -60,6 +60,27 @@ function estimatedBag(row){
   if(!d)return null;
   return {liters:d.widthMm*d.heightMm*30/1e6,label:"バッグ収納厚3cm概算",method:"flat_bag_30mm"};
 }
+// Shape-holding bags and pouches do not use the flat 30 mm approximation.
+// Use actual published 3-axis product geometry conservatively, even when
+// an older pipeline inferred folded thickness instead of the exterior.
+export function shapeExteriorDimensions(row){
+  const title=String(row?.title||"").normalize("NFKC"),text=String(row?.sizeText||"").normalize("NFKC");
+  if(!/ポーチ|メイクバッグ|スクエアバッグ/.test(title)||
+     /セット|詰合|詰め合わせ|巾着|フラット|折り畳|折りたた|圧縮|チャーム|ポーチ付|バッグインバッグ|エコバッグ|キャリー|トラベル|パッカブル/.test(title)||
+     /拡張前|拡張後|セット内容|(?:[0-9]+(?:点|個|枚)入り)/.test(text)||
+     row.packageDims||row.method==="official_package_dimensions"||row.method==="official_folded_dimensions")return null;
+  // Require unambiguous first body dimensions (W × D × H millimetres).
+  const m=text.match(/^\s*(?:約\s*)?W\s*(?:約\s*)?(\d+(?:\.\d+)?)\s*[×xX]\s*D\s*(?:約\s*)?(\d+(?:\.\d+)?)\s*[×xX]\s*H\s*(?:約\s*)?(\d+(?:\.\d+)?)\s*mm/i);
+  if(!m)return null;
+  const [w,d,h]=m.slice(1).map(Number),product=row.productDims;
+  if(![w,d,h].every(n=>Number.isFinite(n)&&n>=20&&n<=800)||
+     product?.widthMm!==w||product?.depthMm!==d||product?.heightMm!==h)return null;
+  return {widthMm:w,heightMm:h,depthMm:d,sourceDepthMm:d};
+}
+function estimatedShape(row){
+  const d=shapeExteriorDimensions(row);
+  return d?{liters:d.widthMm*d.heightMm*d.depthMm/1e6,label:"形状を保つ商品の外寸概算",method:"shape_exterior_3d"}:null;
+}
 function validPos(pos){
   if(typeof pos!=="string" || !/^\d{13}$/.test(pos)) return false;
   return [...pos].reduce((sum,d,i)=>sum+Number(d)*(i%2?3:1),0)%10===0;
@@ -127,8 +148,8 @@ export function parseVerifiedUpdates(data,now=Date.now()){
       const normalized=parseCatalog({version:1,targetCount:1,rows:[row]}).get(r.pos);
       if(!reason(row)&&normalized){safe.set(r.pos,{...normalized,method:r.method});continue;}
     }
-    const bag=estimatedBag(r);
-    if(bag)safe.set(r.pos,bag);
+    const estimate=estimatedBag(r)??estimatedShape(r);
+    if(estimate)safe.set(r.pos,estimate);
   }
   return safe;
 }
@@ -156,9 +177,12 @@ export function parseStorageEstimates(data){
     if(bag){
       if(r.depthMm!==30||r.widthMm<80||r.heightMm<80||r.widthMm>800||r.heightMm>800||
          r.sourceDepthMm!==null&&(!Number.isFinite(r.sourceDepthMm)||r.sourceDepthMm<0||r.sourceDepthMm>150))throw Error("Invalid bag estimate");
+    }else if(r.kind==="shape_exterior_3d"){
+      if(r.sourceDepthMm!==r.depthMm||![r.widthMm,r.heightMm,r.depthMm].every(n=>n>=20&&n<=800)||!/ポーチ|メイクバッグ|スクエアバッグ/.test(r.sourceTitle))throw Error("Invalid exterior estimate");
     }else if(r.kind!=="same_model_color"||r.pos===r.sourcePos||r.sourceDepthMm!==r.depthMm)throw Error("Invalid color estimate");
     out.set(r.pos,{liters:r.widthMm*r.heightMm*r.depthMm/1e6,
-      label:bag?"バッグ収納厚3cm概算"+(r.pos!==r.sourcePos?"（同型）":""):"同型・色違いの外寸概算",method:r.kind});
+      label:bag?"バッグ収納厚3cm概算"+(r.pos!==r.sourcePos?"（同型）":""):
+       r.kind==="shape_exterior_3d"?"形状を保つ商品の外寸概算"+(r.pos!==r.sourcePos?"（同型）":""):"同型・色違いの外寸概算",method:r.kind});
   }
   return out;
 }

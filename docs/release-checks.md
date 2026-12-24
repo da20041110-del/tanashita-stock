@@ -90,3 +90,14 @@ generator uses the archived verified measurement and incremental snapshots,
 not additional official requests. Real size data overrides estimates; a failed
 refresh keeps the last validated table. No real stock, photos, transaction
 records or access rules are modified.
+
+### December 24 shape-holding pouches and bags
+The flat 30 mm rule intentionally excludes shaped bags, make-up bags and
+pouches. For these products use the verified product's full W × D × H
+exterior, labelled an estimate, including when the older acquisition pipeline
+substituted inferred folded depth. Require a complete explicitly labelled body
+dimension matching the original product dimensions; reject ambiguous sets,
+folding, flat covers and missing dimensions. Retain approved same-model color
+links and every previously validated estimate. Exact package/folded dimensions
+take precedence. Both historical estimates and future verified observations
+use the same rule, without additional requests to the official site.
