@@ -1,4 +1,4 @@
-import {measure,createSizeRefresh,missingReason,sizeForItem} from "./capacity-core.js?v=measured1";
+import {measure,createSizeRefresh,missingReason,sizeForItem} from "./capacity-core.js?v=estimates1";
 
 const unavailable="サイズ表を取得・検証できません。寸法を確認できない商品は未計測です。";
 let refresh;
@@ -27,7 +27,7 @@ function watch(id,current,render){
 }
 function sizeNotice(result){
   if(!result.index)return unavailable;
-  if(!result.latest||!result.patternsLatest)return "一部の最新サイズ表を取得できないため、確認済みのサイズを表示中です。";
+  if(!result.latest||!result.patternsLatest||result.estimatesLatest===false)return "一部の最新サイズ表を取得できないため、確認済みのサイズを表示中です。";
   return "サイズ表は表示中も1分ごとに確認します。";
 }
 

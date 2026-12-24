@@ -75,3 +75,18 @@ Reject invalid URLs, conflicting names and unverified product codes. Build
 and CI read only the already published shared data, never the official site
 directly. Preserve stock-only fallback and exact POS/master search if the
 shared feed is missing or stale. No stock or picking writes/rules are changed.
+
+### December 24 flat bag and color variant estimates
+For clearly flexible bags, use verified official body width × height × user-approved
+30 mm storage thickness, not unverified or inferred dimensions. Reject structured,
+padded, multi-item, travel, deep-gusset (>150 mm), ambiguous dimensions or missing
+textile evidence. Existing exact official package/folded sizes win. Verified
+incremental records are interpreted by the same rule. The independent
+data/storage-estimates.json records exact POS and original source POS, URL,
+title, time and axes, with explicit estimate labels. Match color-only variants
+using the retained official catalog's explicit same-product record/variant and
+confirmed reference geometry; never infer from a shared name alone. The offline
+generator uses the archived verified measurement and incremental snapshots,
+not additional official requests. Real size data overrides estimates; a failed
+refresh keeps the last validated table. No real stock, photos, transaction
+records or access rules are modified.
