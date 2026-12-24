@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {flatBagDimensions,shapeExteriorDimensions,reviewedExteriorDimensions,parseStorageEstimates,mergeStorageEstimates,parseVerifiedUpdates,loadBaseline,createSizeRefresh,measure} from "../capacity-core.js";
+import {flatBagDimensions,shapeExteriorDimensions,reviewedExteriorDimensions,masterColorModel,parseStorageEstimates,mergeStorageEstimates,parseVerifiedUpdates,loadBaseline,createSizeRefresh,measure} from "../capacity-core.js";
 import {compactReading} from "../capacity-ui.js";
 const table=JSON.parse(fs.readFileSync(new URL("../data/storage-estimates.json",import.meta.url)));
 const sizes=parseStorageEstimates(table);
@@ -74,4 +74,20 @@ test("explicit three-axis thin textile or gift exterior, no assumed thickness or
  for(const bad of [{...r,sizeText:"W450×D450mm"},{...r,title:"クッションヌード"},{...r,title:"クッションカバー 2枚セット"},{...r,title:"枕カバー"},{...r,sizeText:"各W450×D450×H10mm"},{...r,productDims:{...r.productDims,heightMm:1}}])assert.equal(reviewedExteriorDimensions(bad),null);
  assert.equal(sizes.get("1102010044759").liters,2.025);
  assert.match(sizes.get("1102010044759").label,/公表3辺の収納容量概算/);
+});
+
+test("exact canonical model preserves size and season; only final standalone color differs",()=>{
+ const a=masterColorModel("1106010030545","25AW ロゴトート 2 S BK"),b=masterColorModel("1106010030569","25AW ロゴトート 2 S BE");
+ assert.equal(a.key,b.key);assert.notEqual(a.color,b.color);
+ assert.notEqual(a.key,masterColorModel("1106010030569","25AW ロゴトート 2 M BE").key);
+ assert.notEqual(a.key,masterColorModel("1106010030569","26AW ロゴトート 2 S BE").key);
+ assert.equal(masterColorModel("1106010030569","ロゴトート 2 S ピンク"),null);
+ assert.equal(masterColorModel("1106010030569","ロゴトート セット BK"),null);
+ const master=JSON.parse(fs.readFileSync(new URL("../products.json",import.meta.url)));
+ for(const r of table.rows.filter(x=>x.kind==="master_model_color")){
+  const x=masterColorModel(r.pos,master[r.pos]?.name),y=masterColorModel(r.sourcePos,master[r.sourcePos]?.name);
+  assert.ok(x&&y);assert.equal(x.key,y.key);assert.notEqual(x.color,y.color);
+  assert.match(sizes.get(r.pos).label,/参考概算/);
+ }
+ const bad=structuredClone(table);const v=bad.rows.find(r=>r.kind==="master_model_color");v.sourcePos=v.pos;v.sourceUrl="https://francfranc.com/products/"+v.pos;assert.throws(()=>parseStorageEstimates(bad));
 });

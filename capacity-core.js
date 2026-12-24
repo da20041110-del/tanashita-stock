@@ -193,6 +193,15 @@ export function mergeVerifiedSizes(baseline,updates){
   }
   return sizes;
 }
+// Treat only the final separated color code as a variant; retain every model,
+// season, size, number, and product-specific token. Never fuzzy-match names.
+export function masterColorModel(pos,name){
+  if(!validPos(pos)||typeof name!=="string")return null;
+  const title=name.normalize("NFKC").replace(/^[■●◆★]+/,"").trim();
+  const m=title.match(/^(.+?)\s+(BK|WH|IV|PK|LPK|DPK|BL|LBL|DBL|GR|LGR|DGR|GY|LGY|DGY|BE|LBE|DBE|BR|LBR|DBR|PU|LPU|DPU|YE|OR|RD|NV|SV|GD|CL|MT|KH|NA)$/i);
+  if(!m||m[1].replace(/\s/g,"").length<5||/セット|詰合|詰め合わせ|[0-9]+(?:点|枚|個|組)|アソート/.test(m[1]))return null;
+  return {key:pos.slice(0,6)+":"+m[1].replace(/\s/g,"").toUpperCase(),color:m[2].toUpperCase()};
+}
 // Separate exact-POS estimates. Real individual measurements win. A color-only
 // variant can use a verified same-model reference, labelled as an estimate.
 export function parseStorageEstimates(data){
@@ -208,6 +217,10 @@ export function parseStorageEstimates(data){
     if(bag){
       if(r.depthMm!==30||r.widthMm<80||r.heightMm<80||r.widthMm>800||r.heightMm>800||
          r.sourceDepthMm!==null&&(!Number.isFinite(r.sourceDepthMm)||r.sourceDepthMm<0||r.sourceDepthMm>150))throw Error("Invalid bag estimate");
+    }else if(r.kind==="archive_exact_geometry"){
+      if(r.pos!==r.sourcePos||r.sourceDepthMm!==r.depthMm)throw Error("Invalid archived geometry");
+    }else if(r.kind==="master_model_color"){
+      if(r.pos===r.sourcePos||r.pos.slice(0,6)!==r.sourcePos.slice(0,6)||r.sourceDepthMm!==r.depthMm)throw Error("Invalid master color reference");
     }else if(r.kind==="reference_flat_bag"){
       const ref=r.sourcePos==="1106010030545"?[370,410,3]:r.sourcePos==="1106010032167"?[330,400,120]:null;
       if(!ref||r.pos===r.sourcePos||!r.pos.startsWith("110601")||!/ロゴトート/.test(r.sourceTitle)||
@@ -219,6 +232,8 @@ export function parseStorageEstimates(data){
     }else if(r.kind!=="same_model_color"||r.pos===r.sourcePos||r.sourceDepthMm!==r.depthMm)throw Error("Invalid color estimate");
     out.set(r.pos,{liters:r.widthMm*r.heightMm*r.depthMm/1e6,
       label:bag?"バッグ収納厚3cm概算"+(r.pos!==r.sourcePos?"（同型）":""):
+       r.kind==="archive_exact_geometry"?"取得済み公表寸法の概算":
+       r.kind==="master_model_color"?"商品名同型・色違いの参考概算":
        r.kind==="reference_flat_bag"?"ロゴトート同サイズ参考概算（収納厚3cm）":
        r.kind==="reviewed_exterior_3d"?"公表3辺の収納容量概算"+(r.pos!==r.sourcePos?"（同型）":""):
        r.kind==="shape_exterior_3d"?"形状を保つ商品の外寸概算"+(r.pos!==r.sourcePos?"（同型）":""):"同型・色違いの外寸概算",method:r.kind});
