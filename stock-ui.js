@@ -63,7 +63,7 @@ export function installStockUi(db){
    if(items.some(x=>!x||typeof x.shelfNo!=="string"||!/^(0[1-9]|[1-7][0-9])$/.test(x.shelfNo)||
       !Number.isSafeInteger(x.quantity)||x.quantity<=0))throw Error("Invalid inventory");
    const time=new Date().toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"});
-   const ui=await import("./capacity-ui.js?v=estimates1");
+   const ui=await import("./capacity-ui.js?v=estimates2");
    if(!current())return;
    await ui.renderMap(items,current);
    if(current())$("mapAsOf").textContent=time+" 在庫取得時点（在庫の自動再取得なし）";
@@ -98,7 +98,7 @@ export function installStockUi(db){
    for(const x of active)target.append(row(x.name+"　"+x.quantity+"個","POS "+x.pos));
    if(mapActive&&capacityRequested){
     const first=target.firstChild;
-    import("./capacity-ui.js?v=estimates1").then(ui=>{
+    import("./capacity-ui.js?v=estimates2").then(ui=>{
      if(signedIn&&first===target.firstChild&&mapActive)return ui.renderShelf(target,shelf,active,()=>signedIn&&first===target.firstChild&&mapActive&&capacityRequested);
     }).catch(()=>{if(first===target.firstChild)target.append(para("容量を確認できません。"))});
    }
@@ -143,7 +143,7 @@ export function installStockUi(db){
    }
    const fresh=()=>current()&&revision===snapshot;
    capacity.textContent="容量を確認中…";
-   import("./capacity-ui.js?v=estimates1").then(ui=>{if(fresh())return ui.renderAll(items,fresh)}).catch(()=>{if(fresh())capacity.textContent="容量を確認できません。"});
+   import("./capacity-ui.js?v=estimates2").then(ui=>{if(fresh())return ui.renderAll(items,fresh)}).catch(()=>{if(fresh())capacity.textContent="容量を確認できません。"});
   },()=>{if(!current())return;snapshot++;list.replaceChildren();capacity.textContent="";status.textContent="在庫データを取得できません。利用許可・通信状態を確認してください。"});
  }
  function showHistory(){

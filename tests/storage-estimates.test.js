@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {flatBagDimensions,parseStorageEstimates,mergeStorageEstimates,parseVerifiedUpdates,loadBaseline,createSizeRefresh,measure} from "../capacity-core.js";
+import {flatBagDimensions,shapeExteriorDimensions,parseStorageEstimates,mergeStorageEstimates,parseVerifiedUpdates,loadBaseline,createSizeRefresh,measure} from "../capacity-core.js";
 import {compactReading} from "../capacity-ui.js";
 const table=JSON.parse(fs.readFileSync(new URL("../data/storage-estimates.json",import.meta.url)));
 const sizes=parseStorageEstimates(table);
@@ -44,4 +44,21 @@ test("capacity uses estimates without treating unknown products as empty, and re
  },()=>now);
  const a=await refresh();assert.equal(a.estimatesLatest,true);assert.equal(a.index.get(bag).liters,4.551);
  broken=true;now+=61000;const b=await refresh();assert.equal(b.estimatesLatest,false);assert.equal(b.index.get(bag).liters,4.551);
+});
+
+test("shape-holding pouches use actual official three-axis dimensions, not inferred flat bag thickness",()=>{
+ const r={pos:"1106080063078",title:"ベロアリボン メイクバッグ",sourceType:"live_page_verified_pos",sourceUrl:"https://francfranc.com/products/1106080063078",
+  checkedAt:"2026-12-19T21:46:59.044Z",sizeText:"W250×D215×H100mm",productDims:{widthMm:250,depthMm:215,heightMm:100},method:"estimated_folded_thickness",confidence:"estimated"};
+ assert.deepEqual(shapeExteriorDimensions(r),{widthMm:250,depthMm:215,heightMm:100,sourceDepthMm:215});
+ const m=parseVerifiedUpdates({version:1,lastVerifiedSizeAt:r.checkedAt,rows:[r]});
+ assert.equal(m.get(r.pos).liters,5.375);assert.match(m.get(r.pos).label,/外寸概算/);
+ for(const bad of [{...r,title:"フラットポーチ"},{...r,title:"ポーチセット"},{...r,sizeText:"W250×H100mm"},{...r,productDims:{widthMm:250,depthMm:30,heightMm:100}},{...r,packageDims:{widthMm:260,depthMm:220,heightMm:110}}])assert.equal(shapeExteriorDimensions(bad),null);
+ // Representative real public catalog items (no store quantities or shelf assignments).
+ assert.equal(sizes.get("1106010032266").liters,3.42);
+ assert.equal(sizes.get("1106010032280").liters,3.42);
+ assert.equal(sizes.get("1106080062187").liters,6.11);
+ assert.equal(sizes.get("1106080062194").liters,6.11);
+ assert.match(sizes.get("1106080062194").label,/同型/);
+ const invalid=structuredClone(table);invalid.rows.find(x=>x.kind==="shape_exterior_3d").depthMm=30;
+ assert.throws(()=>parseStorageEstimates(invalid));
 });
