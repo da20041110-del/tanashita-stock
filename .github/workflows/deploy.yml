@@ -50,7 +50,7 @@ jobs:
                   check.verify()
           PY
 
-      - name: Generate current picking catalog
+      - name: Generate current picking catalog from shared verified listing
         continue-on-error: true
         run: node scripts/build-picking-catalog.mjs
 

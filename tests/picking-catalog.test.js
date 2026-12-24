@@ -1,19 +1,36 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {makeFeed,sitemapLocations} from "../scripts/build-picking-catalog.mjs";
+import {makeFeed,completedListing} from "../scripts/build-picking-catalog.mjs";
 import {parseCurrentCatalog,pickingCandidates,groupStock} from "../picking-core.js";
 const now=Date.parse("2026-12-13T10:00:00Z"),date=new Date(now).toISOString();
 const posA="1100000000001",posB="1100000000002",posC="1100000000003",posD="1100000000004";
 const row=(itemCode,title,url,extra={})=>({itemCode,title,url:"https://francfranc.com/products/"+url,itemCodeSource:"visible_label",verifiedCode:true,...extra});
-test("current feed excludes delisted and ambiguous codes, preserves listed variant",()=>{
- const paths=new Set(["/products/current"]);
- const catalog={generatedAt:date,products:[row(posA,"クッション","current"),row(posB,"クッション ピンク","current?variant=123"),row(posC,"廃盤クッション","old"),row(posD,"不明","current",{verifiedCode:false})]};
- const feed=makeFeed(catalog,paths,now);
+const listing=(listAt=now)=>({version:1,listAt,urls:Object.fromEntries(["current",...Array.from({length:499},(_,i)=>"fixture"+i)].map(v=>["https://francfranc.com/products/"+v,0]))});
+test("fresh completed listing and historical verified product names; exclude unlisted and ambiguous",()=>{
+ const catalog={generatedAt:"2026-12-01T10:00:00Z",products:[row(posA,"クッション","current"),row(posB,"クッション ピンク","current?variant=123"),row(posC,"廃盤クッション","old"),row(posD,"不明","current",{verifiedCode:false})]};
+ const state=listing();
+ const feed=makeFeed(catalog,state,now);
+ assert.equal(feed.version,2);assert.equal(feed.listingCheckedAt,date);assert.equal(feed.catalogGeneratedAt,catalog.generatedAt);
  assert.deepEqual(feed.products,{[posA]:"クッション",[posB]:"クッション ピンク"});
- assert.throws(()=>makeFeed({...catalog,generatedAt:"2020-01-01"},paths,now));
- assert.throws(()=>makeFeed(catalog,new Set(),now));
- assert.deepEqual(sitemapLocations('<urlset><url><loc>https://francfranc.com/products/current</loc></url></urlset>'),["https://francfranc.com/products/current"]);
- assert.throws(()=>sitemapLocations("<html>blocked</html>"));
+ assert.deepEqual([...parseCurrentCatalog(feed,now)],Object.entries(feed.products));
+ const conflict=makeFeed({...catalog,products:[...catalog.products,row(posA,"別商品","current")]},state,now);
+ assert.deepEqual(conflict.products,{[posB]:"クッション ピンク"});
+ const stock=groupStock([]);
+ assert.deepEqual(pickingCandidates({stock,current:parseCurrentCatalog(feed,now),query:"ぴんく",mode:"name"}).map(x=>x.pos),[posB]);
+ // A new partial scan never overrides the prior complete list or its original time.
+ const partial={...state,sitemapScan:{urls:{"https://francfranc.com/products/old":0},todo:["unfinished"]}};
+ assert.deepEqual(makeFeed(catalog,partial,now).products,feed.products);
+ assert.throws(()=>makeFeed(catalog,{...partial,listAt:0},now),/stale or incomplete/);
+ assert.throws(()=>makeFeed(catalog,listing(now-73*3600000),now),/stale or incomplete/);
+ assert.throws(()=>makeFeed(catalog,listing(now+3600000),now),/stale or incomplete/);
+ assert.throws(()=>makeFeed(catalog,{...state,urls:{}},now),/listing size/);
+ for(const key of ["https://example.com/products/old","https://francfranc.com/products/current?variant=1"]){
+  assert.throws(()=>completedListing({...state,urls:{...state.urls,[key]:0}},now),/Invalid official listing row/);
+ }
+ assert.throws(()=>makeFeed({...catalog,generatedAt:"not a date"},state,now));
+ assert.throws(()=>parseCurrentCatalog({...feed,listingCheckedAt:new Date(now-73*3600000).toISOString()},now));
+ assert.throws(()=>parseCurrentCatalog({...feed,listingCheckedAt:undefined},now));
+ assert.throws(()=>parseCurrentCatalog({...feed,listingCheckedAt:new Date(now+3600000).toISOString()},now));
 });
 test("name search union, stock preference, exact POS for archived product, stale feed rejection",()=>{
  const stock=groupStock([{pos:posC,name:"クッション 廃盤",quantity:4,shelfNo:"02"}]);

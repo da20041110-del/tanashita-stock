@@ -87,6 +87,6 @@ jobs:
           [[ "$required" == true || "$required" == false ]]
           echo "catalog_required=$required" >> "$GITHUB_OUTPUT"
 
-      - name: Verify current catalog source and sitemap
+      - name: Verify current shared catalog and completed listing
         if: steps.scope.outputs.catalog_required == 'true'
         run: node scripts/build-picking-catalog.mjs

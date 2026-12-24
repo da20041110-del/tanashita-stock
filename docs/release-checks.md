@@ -64,3 +64,14 @@ Future changes to only this file pass the same schema and all stock/rules
 tests, independently of whole-catalog freshness. Changes to catalog data,
 transactions, permissions or any other app function retain their existing
 checks. No new approval or permission exception is created.
+
+### December 24 shared official listing
+Restore picking name/POP suggestions by joining the finder's retained verified
+POS/name records with its last completed official product URL list. The old
+whole-catalog generation time remains explicit historical evidence. Only the
+complete list's original check time (at most 72h old) proves listing recency;
+partial discovery, delayed refresh and stale snapshots do not renew it.
+Reject invalid URLs, conflicting names and unverified product codes. Build
+and CI read only the already published shared data, never the official site
+directly. Preserve stock-only fallback and exact POS/master search if the
+shared feed is missing or stale. No stock or picking writes/rules are changed.
