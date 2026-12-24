@@ -81,6 +81,37 @@ function estimatedShape(row){
   const d=shapeExteriorDimensions(row);
   return d?{liters:d.widthMm*d.heightMm*d.depthMm/1e6,label:"形状を保つ商品の外寸概算",method:"shape_exterior_3d"}:null;
 }
+// Explicit published geometry for selected products previously rejected by
+// the blanket textile/set rule. No implied thickness or component-size guesses.
+function reviewedExteriorKind(title,d){
+  title=String(title||"").normalize("NFKC");
+  const axes=[d?.widthMm,d?.depthMm,d?.heightMm];
+  if(!axes.every(v=>Number.isFinite(v)&&v>0&&v<=3000))return null;
+  if(/セット|詰合|詰め合わせ|[0-9]+(?:枚|点|組|個)入り/.test(title)){
+    return /ボディケアギフトセット|バスギフトセット/.test(title)&&axes.every(v=>v>=30&&v<=600)?"gift":null;
+  }
+  if(/クッションカバー|スロー|ひざ掛け|ブランケット|毛布|キッチンマット|ランチ(?:ョン)?マット|ハンカチ/.test(title)&&
+    !/中材|ヌード|カバー付き|電気|ホルダー|ハンガー/.test(title)&&Math.min(...axes)<=50)return "textile";
+  if(/ファブリックミスト/.test(title)&&axes.every(v=>v<=500))return "mist";
+  if(/折り(?:たたみ|畳み)傘/.test(title)&&axes.every(v=>v<=400)&&Math.max(...axes)>=180&&axes.filter(v=>v<=120).length===2)return "umbrella";
+  return null;
+}
+export function reviewedExteriorDimensions(row){
+  if(row?.packageDims||row?.method!=="official_product_bounding_box"||row?.confidence!=="approximate")return null;
+  const text=String(row.sizeText||"").normalize("NFKC");
+  const m=text.match(/^\s*(?:約\s*)?W\s*(?:約\s*)?(\d+(?:\.\d+)?)\s*[×xX]\s*D\s*(?:約\s*)?(\d+(?:\.\d+)?)\s*[×xX]\s*H\s*(?:約\s*)?(\d+(?:\.\d+)?)\s*mm/i);
+  if(!m)return null;
+  const [w,d,h]=m.slice(1).map(Number),p=row.productDims;
+  if(p?.widthMm!==w||p?.depthMm!==d||p?.heightMm!==h)return null;
+  const dim={widthMm:w,depthMm:d,heightMm:h,sourceDepthMm:d};
+  const kind=reviewedExteriorKind(row.title,dim);
+  if(!kind||kind==="umbrella"&&!/ケース収納時|収納時|折りたたみ時/.test(text))return null;
+  return dim;
+}
+function estimatedReviewed(row){
+  const d=reviewedExteriorDimensions(row);
+  return d?{liters:d.widthMm*d.heightMm*d.depthMm/1e6,label:"公表3辺の収納容量概算",method:"reviewed_exterior_3d"}:null;
+}
 function validPos(pos){
   if(typeof pos!=="string" || !/^\d{13}$/.test(pos)) return false;
   return [...pos].reduce((sum,d,i)=>sum+Number(d)*(i%2?3:1),0)%10===0;
@@ -148,7 +179,7 @@ export function parseVerifiedUpdates(data,now=Date.now()){
       const normalized=parseCatalog({version:1,targetCount:1,rows:[row]}).get(r.pos);
       if(!reason(row)&&normalized){safe.set(r.pos,{...normalized,method:r.method});continue;}
     }
-    const estimate=estimatedBag(r)??estimatedShape(r);
+    const estimate=estimatedBag(r)??estimatedShape(r)??estimatedReviewed(r);
     if(estimate)safe.set(r.pos,estimate);
   }
   return safe;
@@ -172,16 +203,24 @@ export function parseStorageEstimates(data){
       !validPos(r.pos)||!validPos(r.sourcePos)||out.has(r.pos)||r.sourceUrl!=="https://francfranc.com/products/"+r.sourcePos||
       typeof r.sourceTitle!=="string"||!r.sourceTitle.trim()||r.sourceTitle.length>250||
       !Number.isFinite(Date.parse(r.checkedAt))||Date.parse(r.checkedAt)<=0||Date.parse(r.checkedAt)>Date.now()+60000||
-      ![r.widthMm,r.heightMm,r.depthMm].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=1000))throw Error("Invalid exact estimate row");
+      ![r.widthMm,r.heightMm,r.depthMm].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=(r.kind==="reviewed_exterior_3d"?3000:1000)))throw Error("Invalid exact estimate row");
     const bag=r.kind==="flat_bag_30mm";
     if(bag){
       if(r.depthMm!==30||r.widthMm<80||r.heightMm<80||r.widthMm>800||r.heightMm>800||
          r.sourceDepthMm!==null&&(!Number.isFinite(r.sourceDepthMm)||r.sourceDepthMm<0||r.sourceDepthMm>150))throw Error("Invalid bag estimate");
+    }else if(r.kind==="reference_flat_bag"){
+      const ref=r.sourcePos==="1106010030545"?[370,410,3]:r.sourcePos==="1106010032167"?[330,400,120]:null;
+      if(!ref||r.pos===r.sourcePos||!r.pos.startsWith("110601")||!/ロゴトート/.test(r.sourceTitle)||
+          r.widthMm!==ref[0]||r.heightMm!==ref[1]||r.sourceDepthMm!==ref[2]||r.depthMm!==30)throw Error("Invalid reference bag");
+    }else if(r.kind==="reviewed_exterior_3d"){
+      if(r.sourceDepthMm!==r.depthMm||!reviewedExteriorKind(r.sourceTitle,r))throw Error("Invalid reviewed exterior");
     }else if(r.kind==="shape_exterior_3d"){
       if(r.sourceDepthMm!==r.depthMm||![r.widthMm,r.heightMm,r.depthMm].every(n=>n>=20&&n<=800)||!/ポーチ|メイクバッグ|スクエアバッグ/.test(r.sourceTitle))throw Error("Invalid exterior estimate");
     }else if(r.kind!=="same_model_color"||r.pos===r.sourcePos||r.sourceDepthMm!==r.depthMm)throw Error("Invalid color estimate");
     out.set(r.pos,{liters:r.widthMm*r.heightMm*r.depthMm/1e6,
       label:bag?"バッグ収納厚3cm概算"+(r.pos!==r.sourcePos?"（同型）":""):
+       r.kind==="reference_flat_bag"?"ロゴトート同サイズ参考概算（収納厚3cm）":
+       r.kind==="reviewed_exterior_3d"?"公表3辺の収納容量概算"+(r.pos!==r.sourcePos?"（同型）":""):
        r.kind==="shape_exterior_3d"?"形状を保つ商品の外寸概算"+(r.pos!==r.sourcePos?"（同型）":""):"同型・色違いの外寸概算",method:r.kind});
   }
   return out;
