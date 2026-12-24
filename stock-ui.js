@@ -179,8 +179,21 @@ export function installStockUi(db){
   $("retryStockButton").disabled=v;
   for(const field of form.querySelectorAll("button,input"))field.disabled=v;
  }
+ // Only return to the scanner after a confirmed save. Keep the same shelf
+ // and mode, and leave opening the camera to the next explicit tap.
+ function returnToEntryBarcode(success){
+  if(document.querySelector(".screen.active")?.id!=="entry")return;
+  if(form.contains(document.activeElement))document.activeElement.blur();
+  $("entryBarcodeMessage").textContent=success+" 次の商品のバーコードをスキャンしてください。";
+  requestAnimationFrame(()=>{
+   if(!signedIn||busy||document.querySelector(".screen.active")?.id!=="entry"||
+      $("entryPos").value||form.elements.qty.value||!$("entryBarcodeCamera").hidden)return;
+   $("startEntryBarcodeButton").scrollIntoView({block:"center",behavior:"auto"});
+  });
+ }
  async function submit(p){
   if(busy||!signedIn)return;
+  let confirmedMessage=null;
   setBusy(true);message.textContent="登録内容を保存しています…";$("pendingStockStatus").textContent="保存結果を確認しています…";
   try{
    const result=await applyStockMovement(db,p,sdk);
@@ -189,10 +202,12 @@ export function installStockUi(db){
    message.textContent=success;$("pendingStockStatus").textContent=success;
    $("entryPos").value="";$("entryProductName").value="";form.elements.qty.value="";$("entryBarcodeMessage").textContent="";
    if(document.querySelector(".screen.active")?.id!=="entry")alert(success);
+   else confirmedMessage=success;
   }catch(e){
    if(e.code==="stock/rejected"){localStorage.removeItem(pendingKey);message.textContent=e.message;$("pendingStockStatus").textContent=e.message;if(document.querySelector(".screen.active")?.id!=="entry")alert(e.message)}
    else{const msg=e.code==="permission-denied"?"保存権限がありません。管理者に確認してください。":"保存結果を確認できません。通信を確認して同じ登録を再送信してください。";message.textContent=msg;$("pendingStockStatus").textContent=msg}
   }finally{setBusy(false);renderPending()}
+  if(confirmedMessage)returnToEntryBarcode(confirmedMessage);
  }
  window.submitStockEntry=async f=>{
   if(!signedIn||busy)return;

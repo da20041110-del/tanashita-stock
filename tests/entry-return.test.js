@@ -1,0 +1,82 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import vm from "node:vm";
+import {normalizePos,normalizeShelf,normalizeQuantity} from "../stock-core.js";
+
+const source=readFileSync(new URL("../stock-ui.js",import.meta.url),"utf8");
+function fixture({mode="in",result={beforeQuantity:2,afterQuantity:5},error=null,cancel=false,screen="entry",deferred=false}={}){
+ const events=[],frames=[],fields=[],listeners={},data=new Map();
+ const make=attrs=>{const el={disabled:false,textContent:"",...attrs};fields.push(el);return el;};
+ const qty=make({value:"3",blur(){events.push("blur")}});
+ const e={
+  entryPos:make({value:"1101090045410"}),entryProductName:make({value:"Test"}),
+  entryShelf:{value:"07"},entryBarcodeCamera:{hidden:true},entryBarcodeMessage:{textContent:"読み取り成功"},
+  startEntryBarcodeButton:make({scrollIntoView(opts){events.push(["scroll",opts.block,opts.behavior,this.disabled])}}),
+  logoutButton:{},entryBackButton:{},retryStockButton:{addEventListener(_,fn){listeners.retry=fn}},
+  pendingStockStatus:{textContent:""}
+ };
+ const form={dataset:{mode},elements:{qty},querySelectorAll:()=>fields,contains:el=>fields.includes(el)};
+ const document={activeElement:qty,querySelector:()=>({id:screen})};
+ const window={stockCatalogLookup:()=>"Test"};
+ const message={textContent:""};
+ let release;
+ const movement=async(_db,p)=>{
+  events.push(["movement",p.type,p.shelfNo,p.pos,p.quantity,p.operationId]);
+  if(deferred)await new Promise(resolve=>{release=resolve});
+  if(error)throw error;
+  return result;
+ };
+ const context=vm.createContext({
+  window,document,form,message,$:id=>e[id],signedIn:true,busy:false,pendingKey:"pending",
+  localStorage:{getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key)},
+  pending:()=>data.has("pending")?JSON.parse(data.get("pending")):null,renderPending:()=>{},
+  sessionStorage:{getItem:()=>"tester"},normalizePos,normalizeShelf,normalizeQuantity,
+  confirm:()=>!cancel,crypto:{randomUUID:()=>"op-1"},db:{},sdk:{},applyStockMovement:movement,
+  alert:msg=>events.push(["alert",msg]),requestAnimationFrame:fn=>frames.push(fn)
+ });
+ vm.runInContext(source.slice(source.indexOf(" function setBusy"),source.indexOf(" return {signIn()")),context);
+ return {events,frames,e,qty,form,window,data,message,submit:()=>window.submitStockEntry(form),
+  retry:()=>listeners.retry(),leave:()=>{screen="home"},release:()=>release(),flush:()=>frames.splice(0).forEach(f=>f())};
+}
+for (const mode of ["in","out"])test(mode+" confirmed save returns to the scanner while preserving shelf and mode",async()=>{
+ const f=fixture({mode,deferred:true});
+ const save=f.submit();
+ assert.equal(f.window.stockBusy,true);assert.equal(f.frames.length,0);assert.equal(f.qty.value,"3");
+ f.release();await save;
+ assert.equal(f.window.stockBusy,false);assert.equal(f.data.has("pending"),false);
+ assert.equal(f.e.entryPos.value,"");assert.equal(f.qty.value,"");assert.equal(f.e.entryProductName.value,"");
+ assert.equal(f.e.entryShelf.value,"07");assert.equal(f.form.dataset.mode,mode);
+ assert.match(f.e.entryBarcodeMessage.textContent,/登録しました.*次の商品のバーコード/);
+ assert.equal(f.e.entryBarcodeCamera.hidden,true);
+ f.flush();
+ assert.deepEqual(f.events,[["movement",mode==="in"?"IN":"OUT","07","1101090045410",3,"op-1"],"blur",["scroll","center","auto",false]]);
+});
+test("cancelled confirmation and rejected or uncertain saves preserve draft and never auto-scroll",async()=>{
+ for(const options of [{cancel:true},{error:{code:"stock/rejected",message:"在庫不足"}},{error:{code:"unavailable"}}]){
+  const f=fixture(options);await f.submit();f.flush();
+  assert.equal(f.qty.value,"3");assert.equal(f.e.entryPos.value,"1101090045410");
+  assert.equal(f.events.some(x=>x==="blur"||x[0]==="scroll"),false);
+  assert.equal(f.data.has("pending"),options.error?.code==="unavailable");
+ }
+});
+test("successful duplicate confirmation returns to the scanner without a second movement",async()=>{
+ const f=fixture({result:{duplicate:true,beforeQuantity:2,afterQuantity:5}});
+ await f.submit();f.flush();
+ assert.match(f.e.entryBarcodeMessage.textContent,/登録済みを確認しました/);
+ assert.equal(f.events.filter(x=>x[0]==="movement").length,1);
+ assert.equal(f.events.filter(x=>x[0]==="scroll").length,1);
+});
+test("do not scroll after leaving entry or opening the next camera before the frame",async()=>{
+ for(const change of [f=>f.leave(),f=>{f.e.entryBarcodeCamera.hidden=false},f=>{f.e.entryPos.value="1101090045410"}]){
+  const f=fixture();await f.submit();change(f);f.flush();
+  assert.equal(f.events.some(x=>x[0]==="scroll"),false);
+ }
+});
+test("successful retry on another screen only reports success, without opening or scrolling entry",async()=>{
+ const f=fixture({screen:"home",result:{duplicate:true,beforeQuantity:2,afterQuantity:5}});
+ f.data.set("pending",JSON.stringify({type:"IN",shelfNo:"07",name:"Test",pos:"1101090045410",quantity:3,operationId:"op-1"}));
+ await f.retry();f.flush();
+ assert.equal(f.data.has("pending"),false);assert.equal(f.frames.length,0);
+ assert.equal(f.events.filter(x=>x[0]==="alert").length,1);assert.equal(f.events.some(x=>x[0]==="scroll"),false);
+});
