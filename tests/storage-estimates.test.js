@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {flatBagDimensions,shapeExteriorDimensions,reviewedExteriorDimensions,masterColorModel,parseStorageEstimates,mergeStorageEstimates,parseVerifiedUpdates,loadBaseline,createSizeRefresh,measure} from "../capacity-core.js";
+import {flatBagDimensions,shapeExteriorDimensions,reviewedExteriorDimensions,explicitStorageDimensions,masterColorModel,parseStorageEstimates,mergeStorageEstimates,parseVerifiedUpdates,loadBaseline,createSizeRefresh,measure} from "../capacity-core.js";
 import {compactReading} from "../capacity-ui.js";
 const table=JSON.parse(fs.readFileSync(new URL("../data/storage-estimates.json",import.meta.url)));
 const sizes=parseStorageEstimates(table);
@@ -90,4 +90,16 @@ test("exact canonical model preserves size and season; only final standalone col
   assert.match(sizes.get(r.pos).label,/参考概算/);
  }
  const bad=structuredClone(table);const v=bad.rows.find(r=>r.kind==="master_model_color");v.sourcePos=v.pos;v.sourceUrl="https://francfranc.com/products/"+v.pos;assert.throws(()=>parseStorageEstimates(bad));
+});
+
+test("clearly labelled whole storage or box dimensions; garment body and component sizes excluded",()=>{
+ assert.deepEqual(explicitStorageDimensions({sizeText:"W1250×H750mm 収納時:W280×D65×H250mm"}),{widthMm:280,depthMm:65,heightMm:250,sourceDepthMm:65});
+ assert.deepEqual(explicitStorageDimensions({sizeText:"フェイスブラシ:170×46mm ボックスサイズ:204×60×143mm"}),{widthMm:204,depthMm:60,heightMm:143,sourceDepthMm:60});
+ for(const text of ["フェイスブラシ:204×60×143mm","収納時:204×60×143mm","ボックスサイズ:204×60mm","ボックスサイズ:204×60×143mm 箱サイズ:W100×D100×H100mm"])assert.equal(explicitStorageDimensions({sizeText:text}),null);
+ const p={title:"パジャマ",method:"official_product_bounding_box",confidence:"approximate",sizeText:"W260×D20×H360mm トップス:着丈約700mm パンツ:着丈約1000mm",productDims:{widthMm:260,depthMm:20,heightMm:360}};
+ assert.ok(reviewedExteriorDimensions(p));assert.equal(reviewedExteriorDimensions({...p,sizeText:"W260×D20×H360mm"}),null);
+ assert.equal(masterColorModel("1106010030545","ロゴトートＢＫ").key,masterColorModel("1106010030569","ロゴトート BE").key);
+ assert.equal(masterColorModel("1106010030545","MODELXPK"),null);
+ for(const r of table.rows.filter(x=>x.kind==="barrot_cotton_thickness")){assert.equal(sizes.get(r.pos).liters,.1875);assert.match(sizes.get(r.pos).label,/公表布厚参考概算/)}
+ const bad=structuredClone(table);bad.rows.find(r=>r.kind==="barrot_cotton_thickness").heightMm=5;assert.throws(()=>parseStorageEstimates(bad));
 });

@@ -87,12 +87,15 @@ function reviewedExteriorKind(title,d){
   title=String(title||"").normalize("NFKC");
   const axes=[d?.widthMm,d?.depthMm,d?.heightMm];
   if(!axes.every(v=>Number.isFinite(v)&&v>0&&v<=3000))return null;
+  if(/ペアギフト/.test(title)&&axes.every(v=>v>=10&&v<=600))return "pairgift";
+  if(/メイク(?:アップ)?ブラシセット/.test(title)&&axes.every(v=>v>=10&&v<=500))return "brushset";
   if(/セット|詰合|詰め合わせ|[0-9]+(?:枚|点|組|個)入り/.test(title)){
     return /ボディケアギフトセット|バスギフトセット/.test(title)&&axes.every(v=>v>=30&&v<=600)?"gift":null;
   }
   if(/クッションカバー|スロー|ひざ掛け|ブランケット|毛布|キッチンマット|ランチ(?:ョン)?マット|ハンカチ/.test(title)&&
     !/中材|ヌード|カバー付き|電気|ホルダー|ハンガー/.test(title)&&Math.min(...axes)<=50)return "textile";
-  if(/ファブリックミスト/.test(title)&&axes.every(v=>v<=500))return "mist";
+  if(/ファブリックミスト|クッキングコンテナ クロス/.test(title)&&axes.every(v=>v<=500))return "rigid";
+  if(/パジャマ|ルームウェア/.test(title)&&axes.every(v=>v>=15&&v<=600)&&Math.min(...axes)<=150)return "garment";
   if(/折り(?:たたみ|畳み)傘/.test(title)&&axes.every(v=>v<=400)&&Math.max(...axes)>=180&&axes.filter(v=>v<=120).length===2)return "umbrella";
   return null;
 }
@@ -105,12 +108,35 @@ export function reviewedExteriorDimensions(row){
   if(p?.widthMm!==w||p?.depthMm!==d||p?.heightMm!==h)return null;
   const dim={widthMm:w,depthMm:d,heightMm:h,sourceDepthMm:d};
   const kind=reviewedExteriorKind(row.title,dim);
-  if(!kind||kind==="umbrella"&&!/ケース収納時|収納時|折りたたみ時/.test(text))return null;
+  if(!kind||kind==="umbrella"&&!/ケース収納時|収納時|折りたたみ時/.test(text)||
+     kind==="pairgift"&&!/商品サイズ\s*[:：]/.test(text)||
+     kind==="garment"&&!/トップス\s*[:：]/.test(text)||kind==="garment"&&!/パンツ\s*[:：]/.test(text))return null;
   return dim;
 }
 function estimatedReviewed(row){
   const d=reviewedExteriorDimensions(row);
   return d?{liters:d.widthMm*d.heightMm*d.depthMm/1e6,label:"公表3辺の収納容量概算",method:"reviewed_exterior_3d"}:null;
+}
+// A clearly labelled whole box or stored size can be recovered from the
+// saved text without inventing an axis. Bare numeric axes are accepted only
+// after an explicit BOX label (volume is independent of axis order).
+export function explicitStorageDimensions(row){
+  if(row?.packageDims||row?.storageDims)return null;
+  const text=String(row?.sizeText||"").normalize("NFKC").replace(/<br\s*\/?>/gi,"\n");
+  const hits=[...text.matchAll(/(?:^|[\s、,。・;()])(?:外箱(?:サイズ)?|化粧箱(?:サイズ)?|梱包(?:サイズ)?|パッケージ(?:サイズ)?|ボックスサイズ|BOXサイズ|箱サイズ|収納時(?:の?サイズ)?|折りたたみ時(?:の?サイズ)?|折り畳み時(?:の?サイズ)?)\s*:\s*/gi)];
+  if(hits.length!==1)return null;
+  const h=hits[0],tail=text.slice(h.index+h[0].length);
+  let m=tail.match(/^W\s*(\d+(?:\.\d+)?)\s*[×xX]\s*D\s*(\d+(?:\.\d+)?)\s*[×xX]\s*H\s*(\d+(?:\.\d+)?)\s*(mm|cm)(?=$|[\s、,。・;()])/i);
+  if(!m&&/外箱|化粧箱|梱包|パッケージ|ボックスサイズ|BOXサイズ|箱サイズ/i.test(h[0]))
+    m=tail.match(/^(\d+(?:\.\d+)?)\s*[×xX]\s*(\d+(?:\.\d+)?)\s*[×xX]\s*(\d+(?:\.\d+)?)\s*(mm|cm)(?=$|[\s、,。・;()])/i);
+  if(!m)return null;
+  const scale=m[4].toLowerCase()==="cm"?10:1,[w,d,height]=m.slice(1,4).map(n=>Number(n)*scale);
+  if(![w,d,height].every(v=>Number.isFinite(v)&&v>0&&v<=1000))return null;
+  return {widthMm:w,depthMm:d,heightMm:height,sourceDepthMm:d};
+}
+function estimatedExplicit(row){
+  const d=explicitStorageDimensions(row);
+  return d?{liters:d.widthMm*d.heightMm*d.depthMm/1e6,label:"公表梱包・収納寸法の概算",method:"archive_exact_geometry"}:null;
 }
 function validPos(pos){
   if(typeof pos!=="string" || !/^\d{13}$/.test(pos)) return false;
@@ -179,7 +205,7 @@ export function parseVerifiedUpdates(data,now=Date.now()){
       const normalized=parseCatalog({version:1,targetCount:1,rows:[row]}).get(r.pos);
       if(!reason(row)&&normalized){safe.set(r.pos,{...normalized,method:r.method});continue;}
     }
-    const estimate=estimatedBag(r)??estimatedShape(r)??estimatedReviewed(r);
+    const estimate=estimatedExplicit(r)??estimatedBag(r)??estimatedShape(r)??estimatedReviewed(r);
     if(estimate)safe.set(r.pos,estimate);
   }
   return safe;
@@ -193,12 +219,12 @@ export function mergeVerifiedSizes(baseline,updates){
   }
   return sizes;
 }
-// Treat only the final separated color code as a variant; retain every model,
+// Treat only a final separated color code or a suffix directly after Japanese text as a variant; retain every model,
 // season, size, number, and product-specific token. Never fuzzy-match names.
 export function masterColorModel(pos,name){
   if(!validPos(pos)||typeof name!=="string")return null;
   const title=name.normalize("NFKC").replace(/^[■●◆★]+/,"").trim();
-  const m=title.match(/^(.+?)\s+(BK|WH|IV|PK|LPK|DPK|BL|LBL|DBL|GR|LGR|DGR|GY|LGY|DGY|BE|LBE|DBE|BR|LBR|DBR|PU|LPU|DPU|YE|OR|RD|NV|SV|GD|CL|MT|KH|NA)$/i);
+  const m=title.match(/^(.+?)\s+(BK|WH|IV|PK|LPK|DPK|BL|LBL|DBL|GR|LGR|DGR|GY|LGY|DGY|BE|LBE|DBE|BR|LBR|DBR|PU|LPU|DPU|YE|OR|RD|NV|SV|GD|CL|MT|KH|NA)$/i)??title.match(/^(.+?[ぁ-んァ-ヶ一-龯ー々])(BK|WH|IV|PK|LPK|DPK|BL|LBL|DBL|GR|LGR|DGR|GY|LGY|DGY|BE|LBE|DBE|BR|LBR|DBR|PU|LPU|DPU|YE|OR|RD|NV|SV|GD|CL|MT|KH|NA)$/i);
   if(!m||m[1].replace(/\s/g,"").length<5||/セット|詰合|詰め合わせ|[0-9]+(?:点|枚|個|組)|アソート/.test(m[1]))return null;
   return {key:pos.slice(0,6)+":"+m[1].replace(/\s/g,"").toUpperCase(),color:m[2].toUpperCase()};
 }
@@ -219,6 +245,9 @@ export function parseStorageEstimates(data){
          r.sourceDepthMm!==null&&(!Number.isFinite(r.sourceDepthMm)||r.sourceDepthMm<0||r.sourceDepthMm>150))throw Error("Invalid bag estimate");
     }else if(r.kind==="archive_exact_geometry"){
       if(r.pos!==r.sourcePos||r.sourceDepthMm!==r.depthMm)throw Error("Invalid archived geometry");
+    }else if(r.kind==="barrot_cotton_thickness"){
+      if(r.pos===r.sourcePos||!r.pos.startsWith("110517")||!r.sourcePos.startsWith("110517")||
+         !/バロット.*ハンカチ/.test(r.sourceTitle)||r.widthMm!==250||r.depthMm!==250||r.heightMm!==3||r.sourceDepthMm!==250)throw Error("Invalid handkerchief reference");
     }else if(r.kind==="master_model_color"){
       if(r.pos===r.sourcePos||r.pos.slice(0,6)!==r.sourcePos.slice(0,6)||r.sourceDepthMm!==r.depthMm)throw Error("Invalid master color reference");
     }else if(r.kind==="reference_flat_bag"){
@@ -233,6 +262,7 @@ export function parseStorageEstimates(data){
     out.set(r.pos,{liters:r.widthMm*r.heightMm*r.depthMm/1e6,
       label:bag?"バッグ収納厚3cm概算"+(r.pos!==r.sourcePos?"（同型）":""):
        r.kind==="archive_exact_geometry"?"取得済み公表寸法の概算":
+       r.kind==="barrot_cotton_thickness"?"同シリーズ公表布厚参考概算":
        r.kind==="master_model_color"?"商品名同型・色違いの参考概算":
        r.kind==="reference_flat_bag"?"ロゴトート同サイズ参考概算（収納厚3cm）":
        r.kind==="reviewed_exterior_3d"?"公表3辺の収納容量概算"+(r.pos!==r.sourcePos?"（同型）":""):
