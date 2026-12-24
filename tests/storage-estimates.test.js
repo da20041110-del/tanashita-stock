@@ -105,3 +105,18 @@ test("clearly labelled whole storage or box dimensions; garment body and compone
  for(const r of table.rows.filter(x=>x.kind==="barrot_cotton_thickness")){assert.equal(sizes.get(r.pos).liters,.1875);assert.match(sizes.get(r.pos).label,/公表布厚参考概算/)}
  const bad=structuredClone(table);bad.rows.find(r=>r.kind==="barrot_cotton_thickness").heightMm=5;assert.throws(()=>parseStorageEstimates(bad));
 });
+
+test("explicit dual color suffix keeps exact model and size, and initial mug reference is narrowly validated",()=>{
+ const a=masterColorModel("1106010030545","25AW ロゴトート 2 S PK×BR");
+ const b=masterColorModel("1106010030569","25AW ロゴトート 2 S IV");
+ assert.equal(a.key,b.key);assert.equal(a.color,"PK×BR");
+ assert.notEqual(a.key,masterColorModel("1106010030569","25AW ロゴトート 2 M IV").key);
+ assert.equal(masterColorModel("1106010030545","25AW ロゴトート 2 S ABC×BR"),null);
+ const mug=table.rows.filter(r=>r.kind==="master_model_initial");
+ assert.equal(mug.length,9);
+ for(const r of mug){assert.equal(sizes.get(r.pos).liters,115*87*107/1e6);assert.match(sizes.get(r.pos).label,/イニシャル違い/)}
+ const bad=structuredClone(table);bad.rows.find(r=>r.kind==="master_model_initial").pos="1101090045410";
+ assert.throws(()=>parseStorageEstimates(bad),/Invalid initial mug reference|Invalid exact estimate row/);
+ const verified={liters:2,label:"個別梱包",method:"official_package_dimensions"};
+ assert.equal(mergeStorageEstimates(new Map([[mug[0].pos,verified]]),sizes).get(mug[0].pos),verified);
+});
