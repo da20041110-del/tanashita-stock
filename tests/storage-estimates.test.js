@@ -85,6 +85,14 @@ test("exact canonical model preserves size and season; only final standalone col
  assert.notEqual(a.key,masterColorModel("1106010030569","26AW ロゴトート 2 S BE").key);
  assert.equal(masterColorModel("1106010030569","ロゴトート 2 S ピンク"),null);
  assert.equal(masterColorModel("1106010030569","ロゴトート セット BK"),null);
+ const mint=masterColorModel("1106010030545","25AW ロゴトート 2 S MINT");
+ const mnt=masterColorModel("1106010030569","25AW ロゴトート 2 S MNT");
+ assert.equal(mint.key,a.key);assert.equal(mint.color,mnt.color);
+ const mixed=masterColorModel("1106010030545","25AW ロゴトート 2 S MNT*IV");
+ assert.equal(mixed.key,a.key);assert.equal(mixed.color,"MT×IV");
+ assert.notEqual(mixed.key,masterColorModel("1106010030569","25AW ロゴトート 2 M MT×IV").key);
+ assert.equal(masterColorModel("1106010030569","25AW ロゴトート 2 S XYZ"),null);
+
  const master=JSON.parse(fs.readFileSync(new URL("../products.json",import.meta.url)));
  for(const r of table.rows.filter(x=>x.kind==="master_model_color")){
   const x=masterColorModel(r.pos,master[r.pos]?.name),y=masterColorModel(r.sourcePos,master[r.sourcePos]?.name);

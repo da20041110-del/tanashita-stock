@@ -226,14 +226,16 @@ export function mergeVerifiedSizes(baseline,updates){
 export function masterColorModel(pos,name){
   if(!validPos(pos)||typeof name!=="string")return null;
   const title=name.normalize("NFKC").replace(/^[■●◆★]+/,"").trim();
-  const m=title.match(/^(.+?)\s+(BK|WH|IV|PK|LPK|DPK|BL|LBL|DBL|GR|LGR|DGR|GY|LGY|DGY|BE|LBE|DBE|BR|LBR|DBR|PU|LPU|DPU|YE|OR|RD|NV|SV|GD|CL|MT|KH|NA)$/i)??title.match(/^(.+?[ぁ-んァ-ヶ一-龯ー々])(BK|WH|IV|PK|LPK|DPK|BL|LBL|DBL|GR|LGR|DGR|GY|LGY|DGY|BE|LBE|DBE|BR|LBR|DBR|PU|LPU|DPU|YE|OR|RD|NV|SV|GD|CL|MT|KH|NA)$/i);
-  // Explicit combinations of two known color codes, not a generic suffix.
-  const codes="BK|WH|IV|PK|LPK|DPK|BL|LBL|DBL|GR|LGR|DGR|GY|LGY|DGY|BE|LBE|DBE|BR|LBR|DBR|PU|LPU|DPU|YE|OR|RD|NV|SV|GD|CL|MT|KH|NA";
-  const pair="("+codes+")[×xX]("+codes+")";
-  const dual=m?null:(title.match(new RegExp("^(.+?)\\s+"+pair+"$","i"))??title.match(new RegExp("^(.+?[ぁ-んァ-ヶ一-龯ー々])"+pair+"$","i")));
-  const model=m??dual;
+  // Explicit color codes used by the product master. Keep model/season/size
+  // tokens intact and unify only known aliases (not arbitrary word endings).
+  const codes="BK|WH|IV|PK|LPK|DPK|BL|LBL|DBL|GR|LGR|DGR|GY|LGY|DGY|BE|LBE|DBE|BR|LBR|DBR|PU|LPU|DPU|YE|LYE|DYE|OR|LOR|DOR|RD|DRD|LRD|NV|SV|GD|RGD|CL|MT|MINT|MNT|KH|NA|MULTI|MLT|LV|GYBE|PKBE|BLGY";
+  const part="(?:"+codes+")";
+  const colors="("+part+"(?:[×xX*]"+part+")?)";
+  const model=title.match(new RegExp("^(.+?)\\s+"+colors+"$","i"))??title.match(new RegExp("^(.+?[ぁ-んァ-ヶ一-龯ー々])"+colors+"$","i"));
   if(!model||model[1].replace(/\s/g,"").length<5||/セット|詰合|詰め合わせ|[0-9]+(?:点|枚|個|組)|アソート/.test(model[1]))return null;
-  return {key:pos.slice(0,6)+":"+model[1].replace(/\s/g,"").toUpperCase(),color:(dual?dual[2]+"×"+dual[3]:model[2]).toUpperCase()};
+  const aliases={MINT:"MT",MNT:"MT",MULTI:"MLT",LV:"LPU",GYBE:"GY×BE",PKBE:"PK×BE",BLGY:"BL×GY"};
+  const color=model[2].toUpperCase().split(/[×X*]/).map(x=>aliases[x]||x).join("×");
+  return {key:pos.slice(0,6)+":"+model[1].replace(/\s/g,"").toUpperCase(),color};
 }
 // Separate exact-POS estimates. Real individual measurements win. A color-only
 // variant can use a verified same-model reference, labelled as an estimate.
