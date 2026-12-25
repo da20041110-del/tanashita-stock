@@ -213,6 +213,212 @@
       },
       "source": "store_measured_category_pattern",
       "measuredOn": "2026-12-24"
+    },
+    {
+      "key": "mini_bath",
+      "label": "ミニバスタオル",
+      "names": [
+        "ミニバスタオルストライプ",
+        "ミニバスタオルチェック",
+        "ミニバスタオルプレーン",
+        "ポコポコマイクロファイバーミニバスタオル"
+      ],
+      "posPrefixes": [
+        "110517"
+      ],
+      "excludeTerms": [
+        "セット",
+        "詰合",
+        "詰め合わせ",
+        "ハンガー",
+        "ホルダー",
+        "タオルバー",
+        "ガウン",
+        "ポンチョ",
+        "フード付き",
+        "大判",
+        "ロング",
+        "ジムタオル"
+      ],
+      "dimensionsCm": {
+        "width": 15,
+        "height": 17,
+        "depth": 5
+      },
+      "source": "store_measured_category_pattern",
+      "measuredOn": "2026-12-25"
+    },
+    {
+      "key": "hair_dry",
+      "label": "ヘアドライタオル",
+      "names": [
+        "ヘアドライタオル"
+      ],
+      "posPrefixes": [
+        "110517"
+      ],
+      "excludeTerms": [
+        "セット",
+        "詰合",
+        "詰め合わせ",
+        "ハンガー",
+        "ホルダー",
+        "タオルバー",
+        "ガウン",
+        "ポンチョ",
+        "フード付き",
+        "大判",
+        "ロング",
+        "ジムタオル",
+        "ヘアドライキャップ"
+      ],
+      "dimensionsCm": {
+        "width": 12,
+        "height": 13,
+        "depth": 10
+      },
+      "source": "store_measured_category_pattern",
+      "measuredOn": "2026-12-25"
+    },
+    {
+      "key": "duvet_semidouble",
+      "label": "掛け布団カバー SD",
+      "names": [
+        "掛け布団カバーSD",
+        "掛布団カバーSD",
+        "掛けふとんカバーSD",
+        "掛けフトンカバーSD"
+      ],
+      "posPrefixes": [
+        "110203"
+      ],
+      "excludeTerms": [
+        "セット",
+        "詰合",
+        "詰め合わせ",
+        "こたつ",
+        "中わた",
+        "中綿",
+        "布団カバー付き",
+        "布団カバー一体",
+        "布団カバーSDD",
+        "布団カバーSDK"
+      ],
+      "dimensionsCm": {
+        "width": 20,
+        "height": 38,
+        "depth": 8
+      },
+      "source": "store_measured_category_pattern",
+      "measuredOn": "2026-12-25"
+    },
+    {
+      "key": "room_shoes",
+      "label": "ルームシューズ（通常・両足1組）",
+      "names": [
+        "ルームシューズ",
+        "スリッパ"
+      ],
+      "posPrefixes": [
+        "110602"
+      ],
+      "excludeTerms": [
+        "セット",
+        "詰合",
+        "詰め合わせ",
+        "ロング",
+        "ポケッタブル",
+        "携帯",
+        "トラベル",
+        "電気",
+        "ふわぽか",
+        "ルルド",
+        "ヒーター",
+        "厚底",
+        "ブーツ",
+        "ファー",
+        "ファ―",
+        "ボア",
+        "キッズ",
+        "メンズ",
+        "MENS",
+        "マッサージ"
+      ],
+      "dimensionsCm": {
+        "width": 20,
+        "height": 27,
+        "depth": 10
+      },
+      "source": "store_measured_category_pattern",
+      "measuredOn": "2026-12-25"
+    },
+    {
+      "key": "box_sheet_single",
+      "label": "ボックスシーツ S",
+      "names": [
+        "ボックスシーツS",
+        "BOXシーツS"
+      ],
+      "posPrefixes": [
+        "110204"
+      ],
+      "excludeTerms": [
+        "セット",
+        "詰合",
+        "詰め合わせ",
+        "中わた",
+        "中綿",
+        "敷きパッド",
+        "ボックスシーツ一体",
+        "ボックスシーツ付き",
+        "ボックスシーツSD",
+        "ボックスシーツSS",
+        "BOXシーツSD",
+        "BOXシーツSS"
+      ],
+      "dimensionsCm": {
+        "width": 20,
+        "height": 38,
+        "depth": 5
+      },
+      "source": "store_measured_category_pattern",
+      "measuredOn": "2026-12-25"
+    },
+    {
+      "key": "box_sheet_double",
+      "label": "ボックスシーツ W（ダブル）",
+      "names": [
+        "ボックスシーツD",
+        "ボックスシーツW",
+        "BOXシーツD",
+        "BOXシーツW"
+      ],
+      "posPrefixes": [
+        "110204"
+      ],
+      "excludeTerms": [
+        "セット",
+        "詰合",
+        "詰め合わせ",
+        "中わた",
+        "中綿",
+        "敷きパッド",
+        "ボックスシーツ一体",
+        "ボックスシーツ付き",
+        "ボックスシーツDD",
+        "ボックスシーツWD",
+        "ボックスシーツWK",
+        "BOXシーツDD",
+        "BOXシーツWD",
+        "BOXシーツWK"
+      ],
+      "dimensionsCm": {
+        "width": 20,
+        "height": 38,
+        "depth": 8
+      },
+      "source": "store_measured_category_pattern",
+      "measuredOn": "2026-12-25"
     }
   ]
 }
