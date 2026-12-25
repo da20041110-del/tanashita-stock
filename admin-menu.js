@@ -1,7 +1,7 @@
 import {applyStockCorrection} from "./stock-service.js";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {initializeAuth,inMemoryPersistence,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {getFirestore,doc,getDocFromServer,runTransaction,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import {getFirestore,doc,getDocFromServer,collection,query,where,getDocsFromServer,runTransaction,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import {installCatalogPreview} from "./catalog-preview.js?v=paste1";
 import {createAdminGate} from "./admin-core.js?v=admin1";
 export function installAdminMenu({config,staffAuth,staffUid,staffDb}){
@@ -39,27 +39,63 @@ export function installAdminMenu({config,staffAuth,staffUid,staffDb}){
  const placeholder=[...panel.querySelectorAll("button")].find(b=>b.textContent.includes("在庫数訂正"));
  placeholder.replaceWith(correctionButton);
  const correction=document.createElement("section");correction.hidden=true;correction.id="correctionPanel";
- correction.innerHTML='<h3>在庫数訂正</h3><p class="muted">棚下番号とPOSを指定し、実際に数えた数量を登録します。</p><div class="login-form"><label>棚下番号<select id="correctShelf"></select></label><div class="entry-barcode-block"><button type="button" class="entry-barcode-button" id="startCorrectBarcode">▣　バーコードをスキャン</button><div class="barcode-camera" id="correctBarcodeCamera" hidden><video id="correctBarcodeVideo" playsinline muted autoplay></video><div class="barcode-guide"></div><div class="barcode-line"></div><div class="barcode-focus-hint">画面をタップしてピント調整</div></div><div class="barcode-actions" id="correctBarcodeActions" hidden><button type="button" class="barcode-action barcode-clear" id="clearCorrectBarcode">クリア</button><button type="button" class="barcode-action barcode-capture" id="captureCorrectBarcode">撮影</button><button type="button" class="secondary-button" id="stopCorrectBarcode">カメラを閉じる</button></div><p id="correctBarcodeMessage" class="muted" role="status"></p></div><label>POS<input id="correctPos" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="スキャンまたは13桁を手入力"></label><button type="button" class="submit" id="correctRead">現在庫を確認</button><p id="correctCurrent" role="status"></p><label>訂正後の数量<input id="correctTarget" type="number" inputmode="numeric" min="0" max="999999999" step="1" disabled></label><button id="correctSave" type="button" class="submit" disabled>訂正を登録</button><button id="correctClose" class="secondary-button" type="button">戻る</button><p id="correctStatus" role="status"></p></div>';
+ correction.innerHTML='<h3>在庫数訂正</h3><p class="muted">棚下番号とPOSを指定し、実際に数えた数量を登録します。</p><div class="login-form"><label>棚下番号<select id="correctShelf"></select></label><button type="button" class="secondary-button" id="correctListButton" aria-controls="correctRegisteredList" aria-expanded="false">登録済み一覧を表示</button><div id="correctRegisteredList" class="product-results" hidden></div><div class="entry-barcode-block"><button type="button" class="entry-barcode-button" id="startCorrectBarcode">▣　バーコードをスキャン</button><div class="barcode-camera" id="correctBarcodeCamera" hidden><video id="correctBarcodeVideo" playsinline muted autoplay></video><div class="barcode-guide"></div><div class="barcode-line"></div><div class="barcode-focus-hint">画面をタップしてピント調整</div></div><div class="barcode-actions" id="correctBarcodeActions" hidden><button type="button" class="barcode-action barcode-clear" id="clearCorrectBarcode">クリア</button><button type="button" class="barcode-action barcode-capture" id="captureCorrectBarcode">撮影</button><button type="button" class="secondary-button" id="stopCorrectBarcode">カメラを閉じる</button></div><p id="correctBarcodeMessage" class="muted" role="status"></p></div><label>POS<input id="correctPos" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="スキャンまたは13桁を手入力"></label><button type="button" class="submit" id="correctRead">現在庫を確認</button><p id="correctCurrent" role="status"></p><label>訂正後の数量<input id="correctTarget" type="number" inputmode="numeric" min="0" max="999999999" step="1" disabled></label><button id="correctSave" type="button" class="submit" disabled>訂正を登録</button><button id="correctClose" class="secondary-button" type="button">戻る</button><p id="correctStatus" role="status"></p></div>';
  panel.append(correction);
  const shelf=$("correctShelf"),pos=$("correctPos"),target=$("correctTarget"),read=$("correctRead"),save=$("correctSave"),status=$("correctStatus"),current=$("correctCurrent");
  for(let i=1;i<=79;i++){const opt=document.createElement("option");opt.value=String(i).padStart(2,"0");opt.textContent="No."+opt.value;shelf.append(opt)}
  let selected=null,requestVersion=0,correctionBusy=false;
+ const listButton=$("correctListButton"),registeredList=$("correctRegisteredList");
  const scanButton=$("startCorrectBarcode"),scanMessage=$("correctBarcodeMessage");
  const stopScan=window.installCorrectionBarcodeScanner?.({start:"startCorrectBarcode",video:"correctBarcodeVideo",camera:"correctBarcodeCamera",actions:"correctBarcodeActions",message:"correctBarcodeMessage",capture:"captureCorrectBarcode",clear:"clearCorrectBarcode"},code=>{
   if(!gate.isAuthorized()||correction.hidden||correctionBusy)return;
-  pos.value=code;invalidate();status.textContent="POSを読み取りました。現在庫を確認してください。";
+  pos.value=code;invalidate();clearRegisteredList();status.textContent="POSを読み取りました。現在庫を確認してください。";
  })||(()=>{});
  if(!window.installCorrectionBarcodeScanner){scanButton.disabled=true;scanMessage.textContent="カメラを利用できません。POSを手入力してください。"}
  $("stopCorrectBarcode").onclick=()=>stopScan();
  function invalidate(){requestVersion++;selected=null;target.value="";target.disabled=true;save.disabled=true;current.textContent=""}
- function resetCorrection(){stopScan();scanMessage.textContent="";invalidate();correction.hidden=true;pos.value="";status.textContent=""}
- function setBusy(value){correctionBusy=value;scanButton.disabled=value||!window.installCorrectionBarcodeScanner;read.disabled=value;pos.disabled=value;shelf.disabled=value;target.disabled=value||!selected;save.disabled=value||!selected}
- shelf.addEventListener("change",invalidate);pos.addEventListener("input",invalidate);
+ function clearRegisteredList(){registeredList.replaceChildren();registeredList.hidden=true;listButton.setAttribute("aria-expanded","false");listButton.textContent="登録済み一覧を表示"}
+ function resetCorrection(){stopScan();scanMessage.textContent="";invalidate();clearRegisteredList();correction.hidden=true;pos.value="";status.textContent=""}
+ function setBusy(value){correctionBusy=value;scanButton.disabled=value||!window.installCorrectionBarcodeScanner;read.disabled=value;listButton.disabled=value;for(const b of registeredList.querySelectorAll("button"))b.disabled=value;pos.disabled=value;shelf.disabled=value;target.disabled=value||!selected;save.disabled=value||!selected}
+ shelf.addEventListener("change",()=>{invalidate();clearRegisteredList();status.textContent=""});pos.addEventListener("input",()=>{invalidate();clearRegisteredList()});
  correctionButton.onclick=()=>{if(!gate.isAuthorized()||correctionBusy)return;resetCorrection();preview?.reset();correction.hidden=false;shelf.focus()};
  $("correctClose").onclick=()=>{if(!correctionBusy)resetCorrection()};
+ listButton.onclick=async()=>{
+  if(!gate.isAuthorized()||correction.hidden||correctionBusy)return;
+  stopScan();invalidate();clearRegisteredList();
+  const v=requestVersion,s=shelf.value;
+  if(!/^(0[1-9]|[1-7][0-9])$/.test(s))return;
+  const live=()=>v===requestVersion&&gate.isAuthorized()&&!correction.hidden&&shelf.value===s;
+  const para=text=>{const el=document.createElement("p");el.className="muted";el.textContent=text;return el};
+  registeredList.hidden=false;listButton.setAttribute("aria-expanded","true");
+  registeredList.replaceChildren(para("登録済み在庫を確認中…"));setBusy(true);status.textContent="";
+  try{
+   const snap=await getDocsFromServer(query(collection(adminDb,"stock"),where("shelfNo","==",s)));
+   if(!live())return;
+   if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)throw Error("Unconfirmed stock");
+   const rows=snap.docs.map(r=>({...r.data(),id:r.id}));
+   if(rows.some(r=>r.shelfNo!==s||!/^\d{13}$/.test(r.pos)||r.id!==r.pos+"_"+s||
+       typeof r.name!=="string"||!r.name.trim()||!Number.isSafeInteger(r.quantity)||r.quantity<0))throw Error("Invalid stock");
+   rows.sort((a,b)=>Number(b.quantity>0)-Number(a.quantity>0)||a.name.localeCompare(b.name,"ja")||a.pos.localeCompare(b.pos));
+   registeredList.replaceChildren(para("No."+s+"　登録済み "+rows.length+"種類（商品を選択）"));
+   if(!rows.length)registeredList.append(para("登録済みの商品はありません。"));
+   for(const r of rows){
+    const b=document.createElement("button"),name=document.createElement("b"),detail=document.createElement("small");
+    b.type="button";b.className="product-result";name.textContent=r.name+"　"+r.quantity+"個";detail.textContent="POS "+r.pos;b.append(name,detail);
+    b.onclick=async()=>{
+     if(!live()||correctionBusy)return;
+     pos.value=r.pos;clearRegisteredList();
+     await read.onclick();
+     if(gate.isAuthorized()&&!correction.hidden&&selected?.pos===r.pos&&selected.shelfNo===s)target.scrollIntoView({block:"center",behavior:"auto"});
+    };
+    registeredList.append(b);
+   }
+   listButton.textContent="登録済み一覧を再表示";
+  }catch{if(live())registeredList.replaceChildren(para("一覧を取得できません。通信状態を確認して再度お試しください。"))}
+  finally{setBusy(false)}
+ };
  read.onclick=async()=>{
   if(!gate.isAuthorized()||correctionBusy)return;
-  stopScan();invalidate();const v=requestVersion, p=pos.value.trim(),s=shelf.value;
+  stopScan();invalidate();clearRegisteredList();const v=requestVersion, p=pos.value.trim(),s=shelf.value;
   if(!/^\d{13}$/.test(p)){status.textContent="POSは半角13桁で入力してください。";return}
   setBusy(true);status.textContent="確認中…";
   try{
