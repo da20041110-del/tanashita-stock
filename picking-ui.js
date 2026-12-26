@@ -1,5 +1,6 @@
 import * as sdk from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem,parseNeeded,addPickingItem,singlePickingCandidate,pickingQuantityKey,previewPickingCheck,visiblePickingCheck,acceptPickingCommit,reconcilePickingSnapshot} from "./picking-core.js?v=shared-list1";
+import {groupStock,parseCurrentCatalog,pickingCandidates,changeItem,parseNeeded,addPickingItem,singlePickingCandidate,pickingQuantityKey,previewPickingCheck,visiblePickingCheck,acceptPickingCommit,reconcilePickingSnapshot} from "./picking-core.js?v=shared-list2";
+import {loadPickingCatalog} from "./picking-feed.js?v=shared-list2";
 const {collection,doc,query,where,limit,onSnapshot,runTransaction,serverTimestamp}=sdk;
 export function installPickingUi(db){
  const $=id=>document.getElementById(id),screen=$("picking"),status=$("pickStatus");
@@ -140,7 +141,7 @@ export function installPickingUi(db){
  function loadCurrent(){
   if(currentPromise)return currentPromise;
   currentStatus="loading";
-  currentPromise=fetch("./picking-current.json",{cache:"no-store",signal:AbortSignal.timeout(15000)}).then(r=>{if(!r.ok)throw Error("Catalog unavailable");return r.json()}).then(data=>{current=parseCurrentCatalog(data);currentStatus="ready"}).catch(()=>{current=new Map();currentStatus="error"}).finally(()=>{currentPromise=null;if(live())renderSearch()});return currentPromise;
+  currentPromise=loadPickingCatalog({parse:parseCurrentCatalog}).then(data=>{current=data;currentStatus="ready"}).catch(()=>{current=new Map();currentStatus="error"}).finally(()=>{currentPromise=null;if(live())renderSearch()});return currentPromise;
  }
  const live=()=>active&&authenticated&&!!actor();
  const text=(tag,value,cls)=>{const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;return el};
