@@ -57,3 +57,25 @@ test("space-separated AND search matches nonadjacent terms in either order for o
  assert.deepEqual(search(posC,"pos").map(x=>x.pos),[posC]);
  assert.deepEqual(search("ツイード ポーチ","barcode"),[]);
 });
+
+test("fresh local feed uses a single request and stale local feed falls back to compact source and latest completed listing",async()=>{
+ const {loadPickingCatalog,compactCatalog}=await import("../picking-feed.js");
+ const extra=Array.from({length:500},(_,i)=>row("110"+String(i+100).padStart(10,"0"),"商品"+i,"fixture"+i));
+ const raw={generatedAt:date,products:[row(posA,"現行商品","current",{price:123,imageUrl:"unused"}),row(posB,"掲載終了","old"),...extra]};
+ const compact=compactCatalog(raw,now);
+ assert.ok(!JSON.stringify(compact).includes("imageUrl"));
+ const fresh=makeFeed(raw,listing(),now);
+ const stale={...fresh,listingCheckedAt:new Date(now-73*3600000).toISOString()};
+ const calls=[];
+ const load=(local,state)=>loadPickingCatalog({parse:parseCurrentCatalog,now:()=>now,fetcher:async(path,opts)=>{
+  calls.push(path);assert.equal(opts.credentials,"omit");assert.equal(opts.cache,"no-store");
+  return {ok:true,json:async()=>path.endsWith("picking-current.json")?local:path.endsWith("picking-source.json")?compact:state};
+ }});
+ assert.equal((await load(fresh,listing())).get(posA),"現行商品");
+ assert.equal(calls.length,1);
+ calls.length=0;
+ const recovered=await load(stale,{...listing(),sitemapScan:{urls:{"https://francfranc.com/products/old":0}}});
+ assert.equal(calls.length,3);assert.equal(recovered.get(posA),"現行商品");
+ assert.ok(!recovered.has(posB));
+ await assert.rejects(load(stale,listing(now-73*3600000)),/stale or incomplete/);
+});
