@@ -250,3 +250,6 @@
 .shelf-list .shelf-item[data-capacity=unknown]{border-style:dashed}
 .shelf-list .shelf-item[data-capacity][data-condition=empty]{background:transparent;color:#252932;border-color:#d7cdc4}
 #allCapacityStatus{font-size:13px;line-height:1.5}
+
+/* Indicate the selected shelf without replacing its capacity color. */
+.shelf-map .map-shelf[aria-current="location"]{z-index:2;box-shadow:0 0 0 2px #fff,0 0 0 4px #0348aa}

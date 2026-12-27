@@ -109,7 +109,12 @@ export function installStockUi(db){
    const active=items.filter(x=>x.quantity>0).sort((a,b)=>a.shelfNo.localeCompare(b.shelfNo));
    t.replaceChildren(para(name),para("合計 "+active.reduce((n,x)=>n+x.quantity,0)+"個","stock-total"));
    if(!active.length)t.append(para("棚下在庫はありません。"));
-   for(const x of active){const el=row("No."+x.shelfNo+"　"+x.quantity+"個","棚番号から在庫を確認");const b=document.createElement("button");b.type="button";b.className="secondary-button";b.textContent="棚を見る";b.onclick=()=>{$("shelfQuery").value=x.shelfNo;window.openStockShelf?.()};el.append(b);t.append(el)}
+   for(const x of active){
+    const el=row("No."+x.shelfNo+"　"+x.quantity+"個","棚番号から在庫を確認");
+    const b=document.createElement("button");b.type="button";b.className="secondary-button";b.textContent="棚を見る";b.onclick=()=>{$("shelfQuery").value=x.shelfNo;window.openStockShelf?.()};
+    const map=document.createElement("button");map.type="button";map.className="secondary-button";map.textContent="棚下マップを見る";map.onclick=()=>window.openStockMap?.(x.shelfNo);
+    el.append(b,map);t.append(el)
+   }
   });
  }
  function showAll(){
