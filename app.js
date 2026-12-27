@@ -334,18 +334,26 @@ Object.entries(mapPositions).forEach(([number,[x,y]])=>{
 const mapViewport=document.getElementById("mapViewport");
 const mapJump=document.getElementById("mapJump");
 fillShelfSelect(mapJump);
-mapJump.addEventListener("change",()=>{
+function markMapTarget(id){
+ for(const button of shelfMap.querySelectorAll(".map-shelf")){
+  if(button.textContent===id)button.setAttribute("aria-current","location");
+  else button.removeAttribute("aria-current");
+ }
+}
+function focusMapShelf(){
  const id=mapJump.value;
  const reading=document.getElementById("mapReading");
  reading.replaceChildren();
- if(!id){fitMap();return}
+ if(!Object.hasOwn(mapPositions,id)){fitMap();return}
+ markMapTarget(id);
  const [x,y]=mapPositions[id];
  setMapWidth(1900,false);
  mapViewport.scrollLeft=shelfMap.clientWidth*x/100-mapViewport.clientWidth/2;
  mapViewport.scrollTop=shelfMap.clientHeight*y/100-mapViewport.clientHeight/2;
  const button=Array.from(shelfMap.querySelectorAll(".map-shelf")).find(b=>b.textContent===id);
  reading.textContent=button.title||"No."+id;
-});
+}
+mapJump.addEventListener("change",focusMapShelf);
 let mapWidth=1440;
 let mapViewSaved=null;
 function mapFitWidth(){
@@ -356,6 +364,7 @@ function mapFitWidth(){
 }
 function fitMap(){
  mapJump.value="";
+ markMapTarget("");
  document.getElementById("mapReading").replaceChildren();
  setMapWidth(mapFitWidth(),false);
  mapViewport.scrollLeft=0;
@@ -451,6 +460,12 @@ function showScreen(id,{remember=true}={}){
  if(id==="home")window.dispatchEvent(new Event("stock-home"));
 }
 window.openStockShelf=()=>showScreen("shelf");
+window.openStockMap=id=>{
+ if(window.stockBusy||window.pickingBusy||!Object.hasOwn(mapPositions,id))return;
+ showScreen("map");
+ mapJump.value=id;
+ focusMapShelf();
+};
 function goBack(){
  if(window.stockBusy||window.pickingBusy)return;
  const current=document.querySelector(".screen.active")?.id;
