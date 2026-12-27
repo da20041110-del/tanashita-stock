@@ -352,6 +352,24 @@ function focusMapShelf(){
  mapViewport.scrollTop=shelfMap.clientHeight*y/100-mapViewport.clientHeight/2;
  const button=Array.from(shelfMap.querySelectorAll(".map-shelf")).find(b=>b.textContent===id);
  reading.textContent=button.title||"No."+id;
+ // The map has its own scroll area, but the page may still hide the marker
+ // beneath the sticky header or below the phone's visible screen.
+ requestAnimationFrame(()=>{
+  if(mapJump.value!==id||document.querySelector(".screen.active")?.id!=="map")return;
+  scrollToMapTarget(button);
+ });
+}
+function scrollToMapTarget(button){
+ const marker=button.getBoundingClientRect();
+ const visual=window.visualViewport;
+ const viewportTop=visual?.offsetTop??0;
+ const viewportBottom=viewportTop+(visual?.height??window.innerHeight);
+ const headerBottom=document.querySelector(".topbar")?.getBoundingClientRect().bottom??0;
+ const top=Math.max(viewportTop,headerBottom)+12;
+ const bottom=viewportBottom-12;
+ if(bottom<=top)return;
+ const target=window.scrollY+marker.top+marker.height/2-(top+bottom)/2;
+ window.scrollTo({top:Math.max(0,target),behavior:"auto"});
 }
 mapJump.addEventListener("change",focusMapShelf);
 let mapWidth=1440;
@@ -433,7 +451,7 @@ mapViewport.addEventListener("click",event=>{
 
 
 const screenHistory=[];
-function showScreen(id,{remember=true}={}){
+function showScreen(id,{remember=true,scrollTop=true}={}){
  if(window.stockBusy||window.pickingBusy)return;
  const current=document.querySelector(".screen.active")?.id;
  if(current==="map"&&id!=="map")mapViewSaved={width:mapWidth,left:mapViewport.scrollLeft,top:mapViewport.scrollTop};
@@ -454,7 +472,7 @@ function showScreen(id,{remember=true}={}){
   }
  }
  if(id==="shelf"){const n=document.getElementById("shelfQuery").value;document.querySelector("#shelf h2").textContent=n?"棚下 No."+n+" の在庫":"棚番号から探す"}
- window.scrollTo({top:0,behavior:"smooth"});
+ if(scrollTop)window.scrollTo({top:0,behavior:"smooth"});
  window.onStockScreen?.(id);
  window.onPickingScreen?.(id);
  if(id==="home")window.dispatchEvent(new Event("stock-home"));
@@ -462,7 +480,9 @@ function showScreen(id,{remember=true}={}){
 window.openStockShelf=()=>showScreen("shelf");
 window.openStockMap=id=>{
  if(window.stockBusy||window.pickingBusy||!Object.hasOwn(mapPositions,id))return;
- showScreen("map");
+ // Avoid a competing smooth scroll back to the top after the marker is selected.
+ document.activeElement?.blur();
+ showScreen("map",{scrollTop:false});
  mapJump.value=id;
  focusMapShelf();
 };
