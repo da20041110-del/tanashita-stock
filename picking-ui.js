@@ -299,13 +299,17 @@ export function installPickingUi(db){
   const qty=Number(outQty.value);
   outSubmit.disabled=outSaving||!writable()||!stockConfirmed||!place||!Number.isSafeInteger(qty)||qty<1||qty>Math.min(place?.quantity||0,9999);
  }
- function renderOutChoices(reset=false){
+ function renderOutChoices(reset=false,initial=false){
   if(!outDialog.open||outSaving)return;
+  if(!stockConfirmed){$("pickOutAvailable").textContent="最新の在庫を確認中です。";updateOutSubmit();return}
   const oldProduct=outProduct.value,oldShelf=outShelf.value;
-  const candidates=stockConfirmed?outItems():[];
-  choice(outProduct,"商品を選択",candidates.map(i=>[i.pos,i.name+"（必要 "+i.needed+"個）"]),oldProduct,true);
+  const candidates=outItems();
+  choice(outProduct,"商品を選択",candidates.map(i=>[i.pos,i.name+"（必要 "+i.needed+"個）"]),oldProduct,initial);
   const item=candidates.find(i=>i.pos===outProduct.value),places=stock.get(item?.pos)?.places||[];
-  choice(outShelf,"棚番号を選択",places.map(p=>[p.shelf,"No."+p.shelf+"（在庫 "+p.quantity+"個）"]),oldShelf,true);
+  const single=items.length===1&&!!item;
+  $("pickOutSingle").hidden=!single;$("pickOutSingleName").textContent=single?item.name:"";
+  $("pickOutProductChoice").hidden=single;
+  choice(outShelf,"棚番号を選択",places.map(p=>[p.shelf,"No."+p.shelf+"（在庫 "+p.quantity+"個）"]),oldShelf,reset||initial);
   const place=places.find(p=>p.shelf===outShelf.value);
   outQty.max=String(Math.min(place?.quantity||9999,9999));
   if(reset||oldProduct!==outProduct.value||oldShelf!==outShelf.value)
@@ -318,7 +322,7 @@ export function installPickingUi(db){
   if(window.hasPendingStockEntry?.()){setStatus("未確認の登録を先に再確認してください。");$("pendingStockPanel").scrollIntoView({block:"center",behavior:"auto"});return}
   window.stopPickingBarcode?.();clearSelection();
   outProduct.value="";outShelf.value="";outQty.value="";outMessage.textContent="";$("pickOutFeedback").textContent="";
-  outDialog.showModal();renderOutChoices(true);
+  outDialog.showModal();renderOutChoices(true,true);
  };
  outProduct.onchange=()=>{outShelf.value="";outQty.value="";outMessage.textContent="";renderOutChoices(true)};
  outShelf.onchange=()=>{outMessage.textContent="";renderOutChoices(true)};
