@@ -18,20 +18,21 @@ function productScreen(data,mode="name"){
   replaceChildren(){this.children=[];}
   addEventListener(name,callback){this.events[name]=callback;}
   click(){this.events.click();}
+  focus(){this.focused=true;}
  }
  const elements=new Map();
  const element=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
- const selections=[];
+ const selections=[];let cleared=0;
  const document={getElementById:element,querySelector:()=>({dataset:{searchMode:mode}}),createElement:()=>new Element()};
  runInNewContext(source.slice(first,last)+"\nproductCatalog=data; catalogReady=true;",{
-  document,data,window:{showProductStock:(...args)=>selections.push(args)}
+  document,data,window:{showProductStock:(...args)=>selections.push(args),clearProductStock:()=>cleared++}
  });
  return {
   search(text){
    element(mode==="pos"?"productPosQuery":"productNameQuery").value=text;
    element("searchProductButton").click();
    return element("productResults").children;
-  },selections,status:()=>element("catalogStatus").textContent
+  },clear(){element("clearProductNameButton").click();},element,cleared:()=>cleared,selections,status:()=>element("catalogStatus").textContent
  };
 }
 const fixture={
@@ -71,4 +72,19 @@ test("未入力、50件上限、POSの13桁と全角数字対応を維持",()=>{
  assert.match(pos.status(),/13桁/);
  pos.search("１１０１０１００００００１");
  assert.deepEqual(pos.selections,[["1101010000001","ふんわり バスタオル ピンク"]]);
+});
+
+test("クリアは商品名・検索候補・表示中の在庫のみをリセットして再入力できる",()=>{
+ const screen=productScreen(fixture);
+ screen.search("シェル");assert.equal(screen.selections.length,1);
+ const before=screen.cleared();screen.clear();
+ assert.equal(screen.element("productNameQuery").value,"");
+ assert.deepEqual(screen.element("productResults").children,[]);
+ assert.equal(screen.cleared(),before+1);
+ assert.equal(screen.element("productNameQuery").focused,true);
+ assert.match(screen.status(),/4件を読み込みました/);
+ assert.equal(choices(screen.search("たおる")).length,2);
+ const pos=productScreen(fixture,"pos");pos.search("1101010000001");
+ const previous=pos.cleared();pos.clear();
+ assert.equal(pos.cleared(),previous);assert.equal(pos.element("productPosQuery").value,"1101010000001");
 });

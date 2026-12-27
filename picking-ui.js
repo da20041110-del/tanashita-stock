@@ -133,6 +133,7 @@ export function installPickingUi(db){
   for(const [key,input] of Object.entries(searchInputs)){
    input.parentElement.hidden=key!==mode;
   }
+  $("pickNameRow").hidden=mode!=="name";
   search=searchInputs[mode];
   for(const x of screen.querySelectorAll("[data-pick-mode]"))x.classList.toggle("active",x.dataset.pickMode===mode);
  }
@@ -213,6 +214,7 @@ export function installPickingUi(db){
   $("pickMatches").textContent="";
   const canAdd=!!pendingProduct&&writable()&&stockReady&&items.length<200&&!items.some(i=>i.pos===pendingProduct.pos);
   $("pickAddSubmit").disabled=!canAdd;quantity.disabled=busy;for(const key of quantityDialog.querySelectorAll("[data-pick-digit]"))key.disabled=busy;$("pickAddCancel").disabled=busy;for(const input of Object.values(searchInputs))input.disabled=busy;
+  $("clearPickNameButton").disabled=busy;
   for(const b of screen.querySelectorAll("[data-pick-mode]"))b.disabled=busy||(b.dataset.pickMode==="barcode"&&(!writable()||!stockReady));
   if(pendingProduct&&!busy&&items.some(i=>i.pos===pendingProduct.pos))addMessage.textContent="この商品は登録済みです。リストから必要個数を変更してください。";
   if(!selected||!stockReady||!writable()){cancelAuto();return;}
@@ -438,6 +440,12 @@ export function installPickingUi(db){
   input.addEventListener("compositionstart",()=>{if(input===search){composing=true;cancelAuto()}});
   input.addEventListener("compositionend",()=>{if(input===search){composing=false;renderSearch()}});
  }
+ $("clearPickNameButton").onclick=()=>{
+  if(busy||mode!=="name")return;
+  search.value="";composing=false;
+  search.dispatchEvent(new Event("input",{bubbles:true}));
+  search.focus({preventScroll:true});
+ };
  $("pickSort").onchange=renderItems;$("pickUnfinished").onchange=renderItems;
  for(const b of screen.querySelectorAll("[data-pick-mode]"))b.onclick=()=>{
   if(busy)return;

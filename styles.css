@@ -258,3 +258,10 @@
 #pickOutFeedback:empty{display:none}.pick-out-dialog .pick-out-button{background:#a93d3a;color:#fff}
 
 .pick-out-dialog [hidden]{display:none!important}.pick-out-single{display:grid;gap:7px;overflow-wrap:anywhere}.pick-out-single small{font-size:12px;font-weight:700;color:#705c4b}.pick-out-single b{font-size:16px;line-height:1.5}
+
+.product-search-actions{display:flex;align-items:stretch;gap:8px;margin-top:8px}
+.product-search-actions button{width:auto;min-height:48px;margin:0;white-space:nowrap}
+#clearProductNameButton[hidden]{display:none!important}
+.pick-name-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch}
+.pick-name-row .search-label{min-width:0}
+.pick-name-row .secondary-button{width:auto;margin:0;min-height:48px;white-space:nowrap}
