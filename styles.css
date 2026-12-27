@@ -253,3 +253,6 @@
 
 /* Indicate the selected shelf without replacing its capacity color. */
 .shelf-map .map-shelf[aria-current="location"]{z-index:2;box-shadow:0 0 0 2px #fff,0 0 0 4px #0348aa}
+
+.pick-out-button{width:100%;background:#a93d3a;color:#fff;min-height:48px;font-size:16px;border-radius:11px;margin-top:16px}.pick-out-button:disabled{opacity:.5;cursor:not-allowed}.pick-out-dialog .login-form{margin-top:0}.pick-out-dialog select{width:100%;min-height:48px;font-size:16px}.pick-out-dialog .pick-add-actions .pick-out-button{margin-top:10px}
+#pickOutFeedback:empty{display:none}.pick-out-dialog .pick-out-button{background:#a93d3a;color:#fff}

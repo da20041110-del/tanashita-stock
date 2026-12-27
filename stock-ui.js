@@ -192,23 +192,29 @@ export function installStockUi(db){
    $("startEntryBarcodeButton").scrollIntoView({block:"center",behavior:"auto"});
   });
  }
- async function submit(p){
+ async function submit(p,quiet=false){
   if(busy||!signedIn)return;
-  let confirmedMessage=null;
+  let confirmedMessage=null,outcome={ok:false,pending:false,message:"処理できませんでした。"};
   setBusy(true);message.textContent="登録内容を保存しています…";$("pendingStockStatus").textContent="保存結果を確認しています…";
   try{
    const result=await applyStockMovement(db,p,sdk);
    localStorage.removeItem(pendingKey);
    const success=(result.duplicate?"登録済みを確認しました。":"登録しました。")+" No."+p.shelfNo+" "+p.name+" / "+result.beforeQuantity+" → "+result.afterQuantity+"個";
    message.textContent=success;$("pendingStockStatus").textContent=success;
-   $("entryPos").value="";$("entryProductName").value="";form.elements.qty.value="";$("entryBarcodeMessage").textContent="";
-   if(document.querySelector(".screen.active")?.id!=="entry")alert(success);
-   else confirmedMessage=success;
+   outcome={ok:true,pending:false,message:success};
+   if(p.origin==="picking"){
+    if(!quiet)alert(success);
+   }else{
+    $("entryPos").value="";$("entryProductName").value="";form.elements.qty.value="";$("entryBarcodeMessage").textContent="";
+    if(document.querySelector(".screen.active")?.id!=="entry")alert(success);
+    else confirmedMessage=success;
+   }
   }catch(e){
-   if(e.code==="stock/rejected"){localStorage.removeItem(pendingKey);message.textContent=e.message;$("pendingStockStatus").textContent=e.message;if(document.querySelector(".screen.active")?.id!=="entry")alert(e.message)}
-   else{const msg=e.code==="permission-denied"?"保存権限がありません。管理者に確認してください。":"保存結果を確認できません。通信を確認して同じ登録を再送信してください。";message.textContent=msg;$("pendingStockStatus").textContent=msg}
+   if(e.code==="stock/rejected"){localStorage.removeItem(pendingKey);message.textContent=e.message;$("pendingStockStatus").textContent=e.message;outcome={ok:false,pending:false,message:e.message};if(!quiet&&document.querySelector(".screen.active")?.id!=="entry")alert(e.message)}
+   else{const msg=e.code==="permission-denied"?"保存権限がありません。管理者に確認してください。":"保存結果を確認できません。通信を確認して同じ登録を再送信してください。";message.textContent=msg;$("pendingStockStatus").textContent=msg;outcome={ok:false,pending:true,message:msg}}
   }finally{setBusy(false);renderPending()}
   if(confirmedMessage)returnToEntryBarcode(confirmedMessage);
+  return outcome;
  }
  window.submitStockEntry=async f=>{
   if(!signedIn||busy)return;
@@ -225,6 +231,23 @@ export function installStockUi(db){
    localStorage.setItem(pendingKey,JSON.stringify(p));renderPending();
    await submit(p);
   }catch(e){message.textContent=e.message||"登録内容を確認してください。"}
+ };
+ // The memo dialog uses the identical transaction and persistent pending
+ // operation as the QR entry screen. No memo status or stock write is inferred.
+ window.submitPickingStockOut=async(input)=>{
+  if(!signedIn||busy||document.querySelector(".screen.active")?.id!=="picking")return {ok:false,message:"出庫登録画面を確認してください。"};
+  try{
+   if(pending()){renderPending();return {ok:false,pending:true,message:"未確認の登録を先に再確認してください。"}}
+   const pos=normalizePos(input.pos),shelfNo=normalizeShelf(input.shelfNo),quantity=normalizeQuantity(input.quantity);
+   const name=window.stockCatalogLookup?.(pos);
+   if(!name)throw Error("商品マスタに一致しません。読み込み状況を確認してください。");
+   const staffName=(sessionStorage.getItem("tanashitaOperator")||"").trim();
+   if(!staffName||staffName.length>30)throw Error("利用者名を確認してください。");
+   if(!confirm("出庫登録\n棚下 No."+shelfNo+"\n"+name+"\n"+quantity+"個\n登録してよいですか？"))return {ok:false,cancelled:true};
+   const p={type:"OUT",pos,name,shelfNo,quantity,staffName,operationId:crypto.randomUUID(),origin:"picking"};
+   localStorage.setItem(pendingKey,JSON.stringify(p));renderPending();
+   return await submit(p,true);
+  }catch(e){return {ok:false,message:e.message||"登録内容を確認してください。"}}
  };
  $("retryStockButton").addEventListener("click",async()=>{
   if(!signedIn||busy)return;
