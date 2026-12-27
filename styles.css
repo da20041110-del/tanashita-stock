@@ -256,3 +256,5 @@
 
 .pick-out-button{width:100%;background:#a93d3a;color:#fff;min-height:48px;font-size:16px;border-radius:11px;margin-top:16px}.pick-out-button:disabled{opacity:.5;cursor:not-allowed}.pick-out-dialog .login-form{margin-top:0}.pick-out-dialog select{width:100%;min-height:48px;font-size:16px}.pick-out-dialog .pick-add-actions .pick-out-button{margin-top:10px}
 #pickOutFeedback:empty{display:none}.pick-out-dialog .pick-out-button{background:#a93d3a;color:#fff}
+
+.pick-out-dialog [hidden]{display:none!important}.pick-out-single{display:grid;gap:7px;overflow-wrap:anywhere}.pick-out-single small{font-size:12px;font-weight:700;color:#705c4b}.pick-out-single b{font-size:16px;line-height:1.5}
