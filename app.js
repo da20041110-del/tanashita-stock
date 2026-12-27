@@ -963,6 +963,7 @@ function activateProductSearchMode(mode,focus=true){
  document.getElementById("posSearchPanel").hidden=mode!=="pos";
  document.getElementById("barcodeSearchPanel").hidden=mode!=="barcode";
  document.getElementById("nameSearchPanel").hidden=mode!=="name";
+ document.getElementById("clearProductNameButton").hidden=mode!=="name";
  if(mode!=="barcode")stopBarcodeScanner("product");
  if(mode==="pos"&&focus){
   const input=document.getElementById("productPosQuery");
@@ -1013,6 +1014,15 @@ function renderProductResults(matches){
  const summary=document.createElement("p");summary.className="muted";summary.textContent=matches.length+"件表示（最大50件）";productResults.append(summary);
  matches.forEach(([pos,product])=>{const button=document.createElement("button");button.type="button";button.className="product-result";const name=document.createElement("b");name.textContent=product.name;const code=document.createElement("small");code.textContent=pos;button.append(name,code);button.addEventListener("click",()=>selectProduct(pos));productResults.append(button)});
 }
+document.getElementById("clearProductNameButton").addEventListener("click",()=>{
+ if(document.querySelector("[data-search-mode].active")?.dataset.searchMode!=="name")return;
+ const input=document.getElementById("productNameQuery");
+ input.value="";
+ productResults.replaceChildren();
+ window.clearProductStock?.();
+ if(catalogReady)catalogStatus.textContent="商品マスタ "+Object.keys(productCatalog).length.toLocaleString("ja")+"件を読み込みました。";
+ input.focus({preventScroll:true});
+});
 document.getElementById("searchProductButton").addEventListener("click",()=>{
  const mode=document.querySelector("[data-search-mode].active")?.dataset.searchMode;
  if(mode==="barcode"){catalogStatus.textContent="バーコードを撮影してください。";return}
