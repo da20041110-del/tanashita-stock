@@ -8,7 +8,8 @@ export function installPickingUi(db){
  const searchInputs={pop:$("popText"),name:$("pickQuery"),pos:$("pickPosQuery"),barcode:$("pickBarcodeQuery")};
  let search=searchInputs.name;
  let active=false,authenticated=false,generation=0,selected=null,memo=null,items=[],stock=new Map(),stockReady=false,itemsReady=false,memoReady=false,listReady=false,busy=false,mode="name",unsubs=[],detailUnsubs=[],stockUnsub=null;
- let adding=null;
+ let adding=null,stockConfirmed=false,outSaving=false;
+ const outDialog=$("pickOutDialog"),outForm=$("pickOutForm"),outProduct=$("pickOutProduct"),outShelf=$("pickOutShelf"),outQty=$("pickOutQty"),outMessage=$("pickOutMessage"),outSubmit=$("pickOutSubmit");
  const checks=new Map(),checkErrors=new Map(),committedChecks=new Map();
  const hasSavingChecks=()=>checks.size>0;
  const syncBusy=()=>{window.pickingBusy=busy||hasSavingChecks()};
@@ -154,7 +155,9 @@ export function installPickingUi(db){
   cancelPop();
   detailUnsubs.forEach(fn=>fn());detailUnsubs=[];stockUnsub?.();stockUnsub=null;
   $("pickMemoLocation").hidden=true;$("pickMemoLocation").textContent="";
-  selected=null;memo=null;items=[];adding=null;checks.clear();checkErrors.clear();committedChecks.clear();syncBusy();stock=new Map();stockReady=false;itemsReady=false;memoReady=false;
+  if(outDialog.open)outDialog.close();
+  $("pickOutFeedback").textContent="";
+  selected=null;memo=null;items=[];adding=null;checks.clear();checkErrors.clear();committedChecks.clear();syncBusy();stock=new Map();stockReady=false;stockConfirmed=false;itemsReady=false;memoReady=false;
   window.stopPickingBarcode?.();clearSelection();$("pickAddFeedback").textContent="";detail.hidden=true;list.hidden=false;
  }
  function stop(){generation++;active=false;unsubs.forEach(fn=>fn());unsubs=[];stopDetail();listReady=false;results.replaceChildren();itemsEl.replaceChildren();}
@@ -199,12 +202,13 @@ export function installPickingUi(db){
    if(snap.size>200)setStatus("商品数が上限を超えています。管理者へ確認してください。");renderItems();renderSearch();
   },err=>{itemsReady=false;fail(err);renderItems();renderSearch()}));
   stockUnsub=onSnapshot(query(collection(db,"stock"),where("quantity",">",0),limit(3001)),{includeMetadataChanges:true},snap=>{
-   if(!valid())return;stockReady=!snap.metadata.fromCache&&snap.size<=3000;stock=stockReady?groupStock(snap.docs.map(d=>d.data())):new Map();
+   if(!valid())return;stockReady=!snap.metadata.fromCache&&snap.size<=3000;stockConfirmed=stockReady&&!snap.metadata.hasPendingWrites;stock=stockReady?groupStock(snap.docs.map(d=>d.data())):new Map();
    $("pickStockStatus").textContent=snap.size>3000?"在庫検索上限を超えています。管理者に確認してください。":stockReady?"最新の棚下在庫を表示中":"在庫の通信確認中…";
    renderItems();renderSearch();
-  },err=>{stockReady=false;fail(err);renderItems();renderSearch()});
+  },err=>{stockReady=false;stockConfirmed=false;fail(err);renderItems();renderSearch()});
  }
  function renderSearch(){
+  if(outDialog.open){cancelAuto();return}
   results.replaceChildren();
   $("pickMatches").textContent="";
   const canAdd=!!pendingProduct&&writable()&&stockReady&&items.length<200&&!items.some(i=>i.pos===pendingProduct.pos);
@@ -279,11 +283,81 @@ export function installPickingUi(db){
    if(g===generation&&selected===id&&live()){renderItems();renderSearch()}
   }
  }
+ // The single footer button operates on a selected memo item. Current
+ // confirmed stock is offered by shelf; input is revalidated at submit and
+ // the shared stock transaction checks the server balance again.
+ function outItems(){
+  return items.filter(i=>!(i.state==="working"&&i.owner!==owner)&&stock.get(i.pos)?.places.some(p=>p.quantity>0));
+ }
+ function choice(select,label,rows,value,auto){
+  const options=[["",label],...rows];
+  select.replaceChildren(...options.map(([v,name])=>{const o=document.createElement("option");o.value=v;o.textContent=name;return o}));
+  select.value=rows.some(([v])=>v===value)?value:auto&&rows.length===1?rows[0][0]:"";
+ }
+ function updateOutSubmit(){
+  const item=outItems().find(i=>i.pos===outProduct.value),place=stock.get(item?.pos)?.places.find(p=>p.shelf===outShelf.value);
+  const qty=Number(outQty.value);
+  outSubmit.disabled=outSaving||!writable()||!stockConfirmed||!place||!Number.isSafeInteger(qty)||qty<1||qty>Math.min(place?.quantity||0,9999);
+ }
+ function renderOutChoices(reset=false){
+  if(!outDialog.open||outSaving)return;
+  const oldProduct=outProduct.value,oldShelf=outShelf.value;
+  const candidates=stockConfirmed?outItems():[];
+  choice(outProduct,"商品を選択",candidates.map(i=>[i.pos,i.name+"（必要 "+i.needed+"個）"]),oldProduct,true);
+  const item=candidates.find(i=>i.pos===outProduct.value),places=stock.get(item?.pos)?.places||[];
+  choice(outShelf,"棚番号を選択",places.map(p=>[p.shelf,"No."+p.shelf+"（在庫 "+p.quantity+"個）"]),oldShelf,true);
+  const place=places.find(p=>p.shelf===outShelf.value);
+  outQty.max=String(Math.min(place?.quantity||9999,9999));
+  if(reset||oldProduct!==outProduct.value||oldShelf!==outShelf.value)
+   outQty.value=place?String(Math.min(item.needed,place.quantity,9999)):"";
+  $("pickOutAvailable").textContent=stockConfirmed?(place?"現在庫 "+place.quantity+"個 ／ 必要 "+item.needed+"個":item?"出庫する棚を選択してください。":"商品を選択してください。"):"最新の在庫を確認中です。";
+  updateOutSubmit();
+ }
+ $("pickOutOpen").onclick=()=>{
+  if(!writable()||!stockConfirmed||!outItems().length||outSaving)return;
+  if(window.hasPendingStockEntry?.()){setStatus("未確認の登録を先に再確認してください。");$("pendingStockPanel").scrollIntoView({block:"center",behavior:"auto"});return}
+  window.stopPickingBarcode?.();clearSelection();
+  outProduct.value="";outShelf.value="";outQty.value="";outMessage.textContent="";$("pickOutFeedback").textContent="";
+  outDialog.showModal();renderOutChoices(true);
+ };
+ outProduct.onchange=()=>{outShelf.value="";outQty.value="";outMessage.textContent="";renderOutChoices(true)};
+ outShelf.onchange=()=>{outMessage.textContent="";renderOutChoices(true)};
+ outQty.addEventListener("input",()=>{outMessage.textContent="";updateOutSubmit()});
+ $("pickOutCancel").onclick=()=>{if(!outSaving)outDialog.close()};
+ outDialog.addEventListener("cancel",e=>{if(outSaving)e.preventDefault()});
+ outDialog.addEventListener("close",()=>{if(live()&&selected)renderSearch()});
+ outForm.addEventListener("submit",async e=>{
+  e.preventDefault();
+  if(outSaving||!outDialog.open)return;
+  const item=outItems().find(i=>i.pos===outProduct.value),place=stock.get(item?.pos)?.places.find(p=>p.shelf===outShelf.value),quantity=Number(outQty.value);
+  if(!writable()||!stockConfirmed||!item||!place||!Number.isSafeInteger(quantity)||quantity<1||quantity>Math.min(place.quantity,9999)){
+   outMessage.textContent="最新の在庫・数量を確認してください。";renderOutChoices();return
+  }
+  if(typeof window.submitPickingStockOut!=="function"){outMessage.textContent="出庫登録機能を読み込めません。再読み込みしてください。";return}
+  const id=selected,g=generation;
+  outSaving=true;outMessage.textContent="出庫登録を確認中…";
+  for(const el of outForm.querySelectorAll("select,input,button"))el.disabled=true;
+  let result;
+  try{result=await window.submitPickingStockOut({pos:item.pos,shelfNo:place.shelf,quantity})}
+  catch{result={ok:false,message:"出庫登録を確認できません。未確認の登録がないかご確認ください。"}}
+  finally{outSaving=false;for(const el of outForm.querySelectorAll("select,input,button"))el.disabled=false}
+  if(!live()||g!==generation||selected!==id){if(result?.ok||result?.pending)alert(result.message);return}
+  if(result?.ok||result?.pending){
+   outDialog.close();setStatus(result.message);$("pickOutFeedback").textContent=result.message;
+   if(result.pending)$("pendingStockPanel").scrollIntoView({block:"center",behavior:"auto"});
+  }else{
+   outMessage.textContent=result?.cancelled?"":result?.message||"出庫登録を確認できません。";
+   renderOutChoices();
+  }
+  renderItems();
+ });
  function renderItems(){
   if(!selected)return;
   const enabled=writable(),checkEnabled=checkWritable();
   for(const b of screen.querySelectorAll("[data-pick-mode]"))if(b.dataset.pickMode==="barcode")b.disabled=!enabled||!stockReady;
   $("pickTitleSave").disabled=!enabled;$("pickArchive").disabled=!enabled;
+  $("pickOutOpen").disabled=!enabled||!stockConfirmed||!outItems().length||outSaving;
+  renderOutChoices();
   $("pickArchive").textContent="メモを削除";
   $("pickSearchBlock").hidden=!!memo?.archived;
   const shown=items.map(i=>visiblePickingCheck(i,checks.get(i.pos)));

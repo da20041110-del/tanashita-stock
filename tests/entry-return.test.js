@@ -80,3 +80,34 @@ test("successful retry on another screen only reports success, without opening o
  assert.equal(f.data.has("pending"),false);assert.equal(f.frames.length,0);
  assert.equal(f.events.filter(x=>x[0]==="alert").length,1);assert.equal(f.events.some(x=>x[0]==="scroll"),false);
 });
+
+test("memo OUT uses the same transaction and pending operation without clearing an unrelated entry draft",async()=>{
+ const f=fixture({screen:"picking",deferred:true,result:{beforeQuantity:7,afterQuantity:4}});
+ const first=f.window.submitPickingStockOut({pos:"1101090045410",shelfNo:"39",quantity:3});
+ assert.equal(f.window.stockBusy,true);
+ const duplicate=await f.window.submitPickingStockOut({pos:"1101090045410",shelfNo:"39",quantity:3});
+ assert.equal(duplicate.ok,false);
+ const pending=JSON.parse(f.data.get("pending"));
+ assert.equal(pending.type,"OUT");assert.equal(pending.origin,"picking");assert.equal(pending.shelfNo,"39");assert.equal(pending.quantity,3);
+ f.release();const result=await first;assert.equal(result.ok,true);assert.equal(f.data.has("pending"),false);
+ assert.equal(f.qty.value,"3");assert.equal(f.e.entryPos.value,"1101090045410");assert.equal(f.frames.length,0);
+ assert.equal(f.events.filter(x=>x[0]==="movement").length,1);assert.equal(f.events.some(x=>x[0]==="alert"),false);
+});
+test("memo OUT cancel, invalid quantity and rejected or uncertain stock save",async()=>{
+ for(const options of [{cancel:true},{error:{code:"stock/rejected",message:"在庫不足"}},{error:{code:"unavailable"}}]){
+  const f=fixture({screen:"picking",...options});
+  const result=await f.window.submitPickingStockOut({pos:"1101090045410",shelfNo:"34",quantity:3});
+  assert.equal(result.ok,false);
+  assert.equal(f.data.has("pending"),options.error?.code==="unavailable");
+  assert.equal(f.frames.length,0);assert.equal(f.qty.value,"3");
+ }
+ const f=fixture({screen:"picking"});
+ assert.equal((await f.window.submitPickingStockOut({pos:"1101090045410",shelfNo:"34",quantity:0})).ok,false);
+ assert.equal(f.events.length,0);
+ f.data.set("pending",JSON.stringify({type:"OUT",shelfNo:"34",name:"Test",pos:"1101090045410",quantity:3,operationId:"op-1",origin:"picking"}));
+ assert.equal((await f.window.submitPickingStockOut({pos:"1101090045410",shelfNo:"34",quantity:2})).pending,true);
+ assert.equal(f.events.length,0);
+ await f.retry();
+ assert.equal(f.events.filter(x=>x[0]==="movement").length,1);
+ assert.equal(f.qty.value,"3");assert.equal(f.data.has("pending"),false);
+});
