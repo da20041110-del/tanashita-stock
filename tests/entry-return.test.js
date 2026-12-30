@@ -5,20 +5,23 @@ import vm from "node:vm";
 import {normalizePos,normalizeShelf,normalizeQuantity} from "../stock-core.js";
 
 const source=readFileSync(new URL("../stock-ui.js",import.meta.url),"utf8");
-function fixture({mode="in",result={beforeQuantity:2,afterQuantity:5},error=null,cancel=false,screen="entry",deferred=false}={}){
- const events=[],frames=[],fields=[],listeners={},data=new Map();
+function fixture({mode="in",result={beforeQuantity:2,afterQuantity:5},error=null,cancel=false,screen="entry",deferred=false,mobile=false}={}){
+ const events=[],frames=[],fields=[],listeners={},data=new Map(),timers=[];let barcodeRect={top:100,bottom:150};
  const make=attrs=>{const el={disabled:false,textContent:"",...attrs};fields.push(el);return el;};
- const qty=make({value:"3",blur(){events.push("blur")}});
+ const qty=make({value:"3",blur(){events.push("blur");document.activeElement=null}});
  const e={
   entryPos:make({value:"1101090045410"}),entryProductName:make({value:"Test"}),
   entryShelf:{value:"07"},entryBarcodeCamera:{hidden:true},entryBarcodeMessage:{textContent:"読み取り成功"},
-  startEntryBarcodeButton:make({scrollIntoView(opts){events.push(["scroll",opts.block,opts.behavior,this.disabled])}}),
+  startEntryBarcodeButton:make({getBoundingClientRect:()=>barcodeRect,scrollIntoView(opts){events.push(["scroll",opts.block,opts.behavior,this.disabled])}}),
   logoutButton:{},entryBackButton:{},retryStockButton:{addEventListener(_,fn){listeners.retry=fn}},
   pendingStockStatus:{textContent:""}
  };
  const form={dataset:{mode},elements:{qty},querySelectorAll:()=>fields,contains:el=>fields.includes(el)};
- const document={activeElement:qty,querySelector:()=>({id:screen})};
+ const document={activeElement:qty,querySelector:selector=>selector===".topbar"?{getBoundingClientRect:()=>({bottom:68})}:{id:screen}};
  const window={stockCatalogLookup:()=>"Test"};
+ if(mobile)window.visualViewport={offsetTop:0,height:320,
+  addEventListener(type,fn){listeners[type]=fn},removeEventListener(type,fn){if(listeners[type]===fn)delete listeners[type]}};
+
  const message={textContent:""};
  let release;
  const movement=async(_db,p)=>{
@@ -33,11 +36,11 @@ function fixture({mode="in",result={beforeQuantity:2,afterQuantity:5},error=null
   pending:()=>data.has("pending")?JSON.parse(data.get("pending")):null,renderPending:()=>{},
   sessionStorage:{getItem:()=>"tester"},normalizePos,normalizeShelf,normalizeQuantity,
   confirm:()=>!cancel,crypto:{randomUUID:()=>"op-1"},db:{},sdk:{},applyStockMovement:movement,
-  alert:msg=>events.push(["alert",msg]),requestAnimationFrame:fn=>frames.push(fn)
+  alert:msg=>events.push(["alert",msg]),requestAnimationFrame:fn=>frames.push(fn),setTimeout:fn=>timers.push(fn)
  });
  vm.runInContext(source.slice(source.indexOf(" function setBusy"),source.indexOf(" return {signIn()")),context);
  return {events,frames,e,qty,form,window,data,message,submit:()=>window.submitStockEntry(form),
-  retry:()=>listeners.retry(),leave:()=>{screen="home"},release:()=>release(),flush:()=>frames.splice(0).forEach(f=>f())};
+  retry:()=>listeners.retry(),resize:rect=>{barcodeRect=rect;listeners.resize?.()},expire:()=>timers.splice(0).forEach(f=>f()),document,leave:()=>{screen="home"},release:()=>release(),flush:()=>frames.splice(0).forEach(f=>f())};
 }
 for (const mode of ["in","out"])test(mode+" confirmed save returns to the scanner while preserving shelf and mode",async()=>{
  const f=fixture({mode,deferred:true});
@@ -110,4 +113,17 @@ test("memo OUT cancel, invalid quantity and rejected or uncertain stock save",as
  await f.retry();
  assert.equal(f.events.filter(x=>x[0]==="movement").length,1);
  assert.equal(f.qty.value,"3");assert.equal(f.data.has("pending"),false);
+});
+
+test("mobile keyboard resize corrects an obscured scanner once after confirmed save",async()=>{
+ const f=fixture({mobile:true});await f.submit();f.flush();
+ f.resize({top:100,bottom:150});assert.equal(f.events.filter(x=>x[0]==="scroll").length,1);
+ f.resize({top:30,bottom:80});assert.equal(f.events.filter(x=>x[0]==="scroll").length,2);
+ f.resize({top:20,bottom:60});assert.equal(f.events.filter(x=>x[0]==="scroll").length,2);
+});
+test("mobile resize never interrupts a newly focused POS or new draft or expired correction",async()=>{
+ for(const change of [f=>{f.document.activeElement=f.e.entryPos},f=>{f.e.entryPos.value="1"},f=>f.leave(),f=>f.expire(),f=>{f.e.entryBarcodeCamera.hidden=false}]){
+  const f=fixture({mobile:true});await f.submit();f.flush();change(f);
+  f.resize({top:30,bottom:80});assert.equal(f.events.filter(x=>x[0]==="scroll").length,1);
+ }
 });
