@@ -150,3 +150,16 @@ test("Bell L mirrors use only approved closed 1cm estimate; brush set gray uses 
  const official={liters:1,label:"梱包",method:"official_package_dimensions"};
  assert.equal(mergeStorageEstimates(new Map([["1105060159602",official]]),sizes).get("1105060159602"),official);
 });
+
+test("Minnie ribbon eco bag uses its published containing charm, not open tote dimensions",()=>{
+ const pos="1106010032242";
+ const master=JSON.parse(fs.readFileSync(new URL("../products.json",import.meta.url)));
+ assert.match(master[pos].name.normalize("NFKC"),/ミニーリボン\s+バッグチャームエコバッグ/);
+ assert.equal(sizes.get(pos).liters,.108);
+ assert.deepEqual(snapshot.rows.find(r=>r[0]===pos),[pos,.108,"チャーム収納時の外寸概算","contained_ecobag_dimensions"]);
+ for(const p of ["1106080064402","1106080064396"])assert.equal(sizes.get(p).liters,.92575);
+ const r=measure("05",[{pos,quantity:3},{pos:"1106080064402",quantity:6},{pos:"1106080064396",quantity:7},{pos:"1106080025021",quantity:2},{pos:"1106080045401",quantity:2}],sizes);
+ assert.equal(r.missing,0);assert.equal(r.known,20);
+ const invalid=structuredClone(table);invalid.rows.find(r=>r.kind==="contained_ecobag_dimensions").widthMm=270;
+ assert.throws(()=>parseStorageEstimates(invalid),/Invalid contained eco bag/);
+});
