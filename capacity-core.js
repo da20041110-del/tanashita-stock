@@ -385,6 +385,24 @@ export function createSizeRefresh(request=fetch,now=Date.now,interval=60000,stor
   };
 }
 
+// Intake check is read-only and uses the same public dimension tables as MAP.
+ // Cache one snapshot per hour per app session; many scans share it. Only a
+ // fully validated fresh table can declare something missing.
+export function createEntrySizeCheck(load,now=Date.now,ttl=3600000,retry=300000){
+ let result,pending,at=-Infinity;
+ return async function check(pos,name){
+  if(!validPos(pos)||pos.startsWith("1108"))return "excluded";
+  if(!pending&&(!result||now()-at>=(result.index&&result.latest&&result.patternsLatest&&result.estimatesLatest?ttl:retry))){
+   at=now();
+   pending=Promise.resolve().then(load).then(value=>{result=value;return result},()=>{result={index:null};return result}).finally(()=>pending=null);
+  }
+  const current=pending?await pending:result;
+  if(!current?.index)return "unavailable";
+  if(sizeForItem(current.index,pos,current.patterns,()=>name))return "known";
+  return current.latest&&current.patternsLatest&&current.estimatesLatest?"missing":"unavailable";
+ };
+}
+
 export async function loadSizes(request=fetch){
   return (await createSizeRefresh(request)()).index;
 }

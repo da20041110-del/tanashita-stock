@@ -2,12 +2,12 @@ import * as sdk from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firesto
 import { applyStockMovement } from "./stock-service.js";
 import { normalizePos, normalizeShelf, normalizeQuantity } from "./stock-core.js";
 
-export function installStockUi(db){
+export function installStockUi(db,checkEntrySize=(pos,name)=>import("./capacity-ui.js?v=capacity-release").then(ui=>ui.checkEntrySize(pos,name))){
  const $=id=>document.getElementById(id);
  const {collection,query,where,orderBy,limit,onSnapshot}=sdk;
  const form=$("entryForm"),message=$("entryMessage"),pendingPanel=$("pendingStockPanel");
  const pendingKey="tanashita-stock-pending-v1";
- let signedIn=false, busy=false, unsubscribe=null, productSelection=null;
+ let signedIn=false, busy=false, unsubscribe=null, productSelection=null, entrySizeRevision=0;
  const pending=()=>{const v=localStorage.getItem(pendingKey);return v?JSON.parse(v):null};
  const renderPending=()=>{
   if(!signedIn){pendingPanel.hidden=true;return}
@@ -231,7 +231,18 @@ export function installStockUi(db){
    if(e.code==="stock/rejected"){localStorage.removeItem(pendingKey);message.textContent=e.message;$("pendingStockStatus").textContent=e.message;outcome={ok:false,pending:false,message:e.message};if(!quiet&&document.querySelector(".screen.active")?.id!=="entry")alert(e.message)}
    else{const msg=e.code==="permission-denied"?"保存権限がありません。管理者に確認してください。":"保存結果を確認できません。通信を確認して同じ登録を再送信してください。";message.textContent=msg;$("pendingStockStatus").textContent=msg;outcome={ok:false,pending:true,message:msg}}
   }finally{setBusy(false);renderPending()}
-  if(confirmedMessage)returnToEntryBarcode(confirmedMessage);
+  if(confirmedMessage){
+   returnToEntryBarcode(confirmedMessage);
+   const revision=++entrySizeRevision;
+   const displayed=$("entryBarcodeMessage").textContent;
+   if(p.type==="IN")void Promise.resolve().then(()=>checkEntrySize(p.pos,p.name)).then(status=>{
+    if(!signedIn||revision!==entrySizeRevision||busy||document.querySelector(".screen.active")?.id!=="entry"||
+       $("entryPos").value||form.elements.qty.value||!$("entryBarcodeCamera").hidden||
+       $("entryBarcodeMessage").textContent!==displayed)return;
+    const note=status==="known"?"サイズ登録済み。":status==="missing"?"サイズ未登録・優先確認対象。":"";
+    if(note)$("entryBarcodeMessage").textContent=displayed+" "+note;
+   }).catch(()=>{});
+  }
   return outcome;
  }
  window.submitStockEntry=async f=>{
