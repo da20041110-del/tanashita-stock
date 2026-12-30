@@ -268,6 +268,14 @@ export function parseStorageEstimates(data){
       const ref=r.sourcePos==="1106010030545"?[370,410,3]:r.sourcePos==="1106010032167"?[330,400,120]:null;
       if(!ref||r.pos===r.sourcePos||!r.pos.startsWith("110601")||!/ロゴトート/.test(r.sourceTitle)||
           r.widthMm!==ref[0]||r.heightMm!==ref[1]||r.sourceDepthMm!==ref[2]||r.depthMm!==30)throw Error("Invalid reference bag");
+    }else if(r.kind==="user_approved_flat_thickness"){
+      // Exact public face dimensions, approved per-piece thickness only.
+      // Set rows use total thickness for the whole sellable pack (2/4 pcs).
+      const ref={"1104020001951":[380,380,1],"1104020001968":[380,380,1],"1104020001975":[380,380,1],"1104020004419":[450,300,4],"1104020004822":[480,340,1],"1104020006765":[450,300,2],"1104020006772":[450,300,2],"1104020006819":[450,300,2],"1104020145402":[480,340,1],"1104020145501":[480,340,1],"1104020145600":[480,340,1],"1104030142606":[100,100,2],"1104030142705":[100,100,2]}[r.pos];
+      const mat=r.pos.startsWith("110402");
+      if(!ref||r.pos!==r.sourcePos||r.sourceDepthMm!==null||
+         !r.sourceTitle.includes(mat?"ランチマット":"コースター")||
+         r.widthMm!==ref[0]||r.heightMm!==ref[1]||r.depthMm!==ref[2])throw Error("Invalid approved flat storage dimensions");
     }else if(r.kind==="contained_ecobag_dimensions"){
       // The official listing explicitly states the bag is contained in the
       // charm. Use the charm bounding dimensions, not the unfolded bag.
@@ -292,6 +300,7 @@ export function parseStorageEstimates(data){
        r.kind==="master_model_initial"?"同型イニシャル違いの参考概算":
        r.kind==="master_model_color"?"商品名同型・色違いの参考概算":
        r.kind==="reference_flat_bag"?"ロゴトート同サイズ参考概算（収納厚3cm）":
+       r.kind==="user_approved_flat_thickness"?(r.pos.startsWith("110402")?"ランチマット1枚1mm指定概算":"コースター厚2mm指定概算"):
        r.kind==="contained_ecobag_dimensions"?"チャーム収納時の外寸概算":
        r.kind==="user_approved_mirror_thickness"?"ミラー収納厚1cm指定概算":
        r.kind==="reviewed_exterior_3d"?"公表3辺の収納容量概算"+(r.pos!==r.sourcePos?"（同型）":""):
