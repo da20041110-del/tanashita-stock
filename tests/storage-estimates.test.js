@@ -165,3 +165,25 @@ test("Minnie ribbon eco bag uses its published containing charm, not open tote d
  const invalid=structuredClone(table);invalid.rows.find(r=>r.kind==="contained_ecobag_dimensions").widthMm=270;
  assert.throws(()=>parseStorageEstimates(invalid),/Invalid contained eco bag/);
 });
+
+test("approved mat and coaster storage thickness counts the entire sellable pack without changing existing exact sizes",()=>{
+ const examples={
+  "1104020001951":380*380/1e6,
+  "1104020004419":450*300*4/1e6,
+  "1104020006765":450*300*2/1e6,
+  "1104020145402":480*340/1e6,
+  "1104030142606":100*100*2/1e6
+ };
+ const rows=table.rows.filter(r=>r.kind==="user_approved_flat_thickness");assert.equal(rows.length,13);
+ for(const [pos,volume] of Object.entries(examples)){
+  assert.equal(sizes.get(pos).liters,volume);
+  assert.match(sizes.get(pos).label,/指定概算/);
+  assert.equal(snapshot.rows.find(r=>r[0]===pos)[1],volume);
+ }
+ const bad=structuredClone(table);bad.rows.find(r=>r.pos==="1104020004419").depthMm=1;
+ assert.throws(()=>parseStorageEstimates(bad),/Invalid approved flat storage/);
+ const bad2=structuredClone(table);bad2.rows.find(r=>r.pos==="1104030142606").depthMm=1;
+ assert.throws(()=>parseStorageEstimates(bad2),/Invalid approved flat storage/);
+ const exact={liters:1,label:"梱包",method:"official_package_dimensions"};
+ assert.equal(mergeStorageEstimates(new Map([["1104020004419",exact]]),sizes).get("1104020004419"),exact);
+});
