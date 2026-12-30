@@ -128,3 +128,25 @@ test("explicit dual color suffix keeps exact model and size, and initial mug ref
  const verified={liters:2,label:"個別梱包",method:"official_package_dimensions"};
  assert.equal(mergeStorageEstimates(new Map([[mug[0].pos,verified]]),sizes).get(mug[0].pos),verified);
 });
+
+test("Bell L mirrors use only approved closed 1cm estimate; brush set gray uses official three-axis size",()=>{
+ const master=JSON.parse(fs.readFileSync(new URL("../products.json",import.meta.url)));
+ for(const pos of ["1105060159602","1105060159701"]){
+  assert.match(master[pos].name.normalize("NFKC"),/ベル\s+折り畳みミラー\s+L/);
+  assert.equal(sizes.get(pos).liters,0.3655);
+  assert.match(sizes.get(pos).label,/収納厚1cm指定概算/);
+  assert.deepEqual(snapshot.rows.find(r=>r[0]===pos),[pos,0.3655,"ミラー収納厚1cm指定概算","user_approved_mirror_thickness"]);
+ }
+ const brush="1105060053382";
+ assert.equal(sizes.get(brush).liters,.8127);
+ assert.match(sizes.get(brush).label,/公表3辺/);
+ const invalid=structuredClone(table);
+ invalid.rows.find(r=>r.kind==="user_approved_mirror_thickness").depthMm=20;
+ assert.throws(()=>parseStorageEstimates(invalid),/Invalid Bell mirror/);
+ const unrelated=structuredClone(table);
+ const r=unrelated.rows.find(r=>r.kind==="user_approved_mirror_thickness");
+ r.pos=r.sourcePos="1105060053689";r.sourceUrl="https://francfranc.com/products/"+r.pos;
+ assert.throws(()=>parseStorageEstimates(unrelated),/Invalid Bell mirror/);
+ const official={liters:1,label:"梱包",method:"official_package_dimensions"};
+ assert.equal(mergeStorageEstimates(new Map([["1105060159602",official]]),sizes).get("1105060159602"),official);
+});

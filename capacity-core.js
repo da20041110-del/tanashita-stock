@@ -268,6 +268,12 @@ export function parseStorageEstimates(data){
       const ref=r.sourcePos==="1106010030545"?[370,410,3]:r.sourcePos==="1106010032167"?[330,400,120]:null;
       if(!ref||r.pos===r.sourcePos||!r.pos.startsWith("110601")||!/ロゴトート/.test(r.sourceTitle)||
           r.widthMm!==ref[0]||r.heightMm!==ref[1]||r.sourceDepthMm!==ref[2]||r.depthMm!==30)throw Error("Invalid reference bag");
+    }else if(r.kind==="user_approved_mirror_thickness"){
+      // Exact Bell L POS only: official W215 × D170 mm is face geometry;
+      // the user approved 10 mm closed storage thickness, not a measured dimension.
+      if(!["1105060159602","1105060159701"].includes(r.pos)||r.pos!==r.sourcePos||
+         !/^ベル 折り畳みミラー L(?: グレー)?$/.test(r.sourceTitle)||
+         r.widthMm!==215||r.heightMm!==170||r.depthMm!==10||r.sourceDepthMm!==null)throw Error("Invalid Bell mirror storage reference");
     }else if(r.kind==="reviewed_exterior_3d"){
       if(r.sourceDepthMm!==r.depthMm||!reviewedExteriorKind(r.sourceTitle,r))throw Error("Invalid reviewed exterior");
     }else if(r.kind==="shape_exterior_3d"){
@@ -280,6 +286,7 @@ export function parseStorageEstimates(data){
        r.kind==="master_model_initial"?"同型イニシャル違いの参考概算":
        r.kind==="master_model_color"?"商品名同型・色違いの参考概算":
        r.kind==="reference_flat_bag"?"ロゴトート同サイズ参考概算（収納厚3cm）":
+       r.kind==="user_approved_mirror_thickness"?"ミラー収納厚1cm指定概算":
        r.kind==="reviewed_exterior_3d"?"公表3辺の収納容量概算"+(r.pos!==r.sourcePos?"（同型）":""):
        r.kind==="shape_exterior_3d"?"形状を保つ商品の外寸概算"+(r.pos!==r.sourcePos?"（同型）":""):"同型・色違いの外寸概算",method:r.kind});
   }
