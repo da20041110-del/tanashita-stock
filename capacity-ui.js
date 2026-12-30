@@ -1,4 +1,4 @@
-import {measure,createSizeRefresh,missingReason,sizeForItem} from "./capacity-core.js?v=capacity-release";
+import {measure,createSizeRefresh,missingReason,sizeForItem,createEntrySizeCheck} from "./capacity-core.js?v=capacity-release";
 
 const unavailable="サイズ表を取得・検証できません。寸法を確認できない商品は未計測です。";
 let refresh;
@@ -6,6 +6,7 @@ function sizes(){
   if(!refresh)refresh=createSizeRefresh((...args)=>fetch(...args),Date.now,45000);
   return refresh().catch(()=>({index:null,latest:false}));
 }
+export const checkEntrySize=createEntrySizeCheck(sizes);
 const activeViews=new Map();
 let tracking=false;
 function watch(id,current,render){
