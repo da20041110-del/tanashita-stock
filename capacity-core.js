@@ -268,6 +268,12 @@ export function parseStorageEstimates(data){
       const ref=r.sourcePos==="1106010030545"?[370,410,3]:r.sourcePos==="1106010032167"?[330,400,120]:null;
       if(!ref||r.pos===r.sourcePos||!r.pos.startsWith("110601")||!/ロゴトート/.test(r.sourceTitle)||
           r.widthMm!==ref[0]||r.heightMm!==ref[1]||r.sourceDepthMm!==ref[2]||r.depthMm!==30)throw Error("Invalid reference bag");
+    }else if(r.kind==="contained_ecobag_dimensions"){
+      // The official listing explicitly states the bag is contained in the
+      // charm. Use the charm bounding dimensions, not the unfolded bag.
+      if(r.pos!=="1106010032242"||r.sourcePos!==r.pos||
+         r.sourceTitle!=="ディズニー ミニーリボン バッグチャームエコバッグ アイボリー"||
+         r.widthMm!==60||r.heightMm!==60||r.depthMm!==30||r.sourceDepthMm!==30)throw Error("Invalid contained eco bag dimensions");
     }else if(r.kind==="user_approved_mirror_thickness"){
       // Exact Bell L POS only: official W215 × D170 mm is face geometry;
       // the user approved 10 mm closed storage thickness, not a measured dimension.
@@ -286,6 +292,7 @@ export function parseStorageEstimates(data){
        r.kind==="master_model_initial"?"同型イニシャル違いの参考概算":
        r.kind==="master_model_color"?"商品名同型・色違いの参考概算":
        r.kind==="reference_flat_bag"?"ロゴトート同サイズ参考概算（収納厚3cm）":
+       r.kind==="contained_ecobag_dimensions"?"チャーム収納時の外寸概算":
        r.kind==="user_approved_mirror_thickness"?"ミラー収納厚1cm指定概算":
        r.kind==="reviewed_exterior_3d"?"公表3辺の収納容量概算"+(r.pos!==r.sourcePos?"（同型）":""):
        r.kind==="shape_exterior_3d"?"形状を保つ商品の外寸概算"+(r.pos!==r.sourcePos?"（同型）":""):"同型・色違いの外寸概算",method:r.kind});
