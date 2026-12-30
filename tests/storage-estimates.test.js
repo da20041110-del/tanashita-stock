@@ -26,7 +26,9 @@ test("reviewed bag and same-model color reference estimates are distinct, prior 
  const official={liters:2,label:"梱包",method:"official_package_dimensions"};
  assert.equal(mergeStorageEstimates(new Map([[bag,official]]),sizes).get(bag),official);
  for(const pos of ["1101090081562","1101090081296","1101090081234","1101090081326","1101090081340"])assert.ok(sizes.has(pos));
- assert.ok(sizes.has("1106010032181"));assert.ok(!sizes.has("1106010031078"));
+ assert.ok(sizes.has("1106010032181"));
+ for(const pos of ["1106010031078","1106010031085"]){assert.equal(sizes.get(pos).liters,4.059);assert.match(sizes.get(pos).label,/収納厚3cm/)}
+ assert.ok(!sizes.has("0000000000048"));
  for(const change of [r=>r.rows[0].pos="123",r=>r.rows[0].sourceUrl="https://example.com/products/123",r=>r.rows[0].depthMm=0,r=>r.rows.push(r.rows[0]),r=>{r.rows.find(x=>x.kind==="flat_bag_30mm").depthMm=31},r=>{r.rows.find(x=>x.kind==="same_model_color").sourcePos=r.rows.find(x=>x.kind==="same_model_color").pos}]){const data=structuredClone(table);change(data);assert.throws(()=>parseStorageEstimates(data))}
 });
 test("capacity uses estimates without treating unknown products as empty, and retains data on failure",async()=>{
@@ -35,7 +37,7 @@ test("capacity uses estimates without treating unknown products as empty, and re
  const merged=mergeStorageEstimates(baseline,sizes);
  const m=measure("39",[{pos:bag,quantity:2},{pos:dish,quantity:1}],merged);
  assert.equal(m.known,3);assert.ok(Math.abs(m.used-(4.551*2+.36))<1e-9);
- const partial=measure("39",[{pos:bag,quantity:1},{pos:"1106010031078",quantity:1}],merged);
+ const partial=measure("39",[{pos:bag,quantity:1},{pos:"0000000000048",quantity:1}],merged);
  assert.equal(partial.known,1);assert.equal(compactReading(partial).state,"unknown");
  let broken=false,now=Date.now();
  const refresh=createSizeRefresh(async(url,opts)=>{
