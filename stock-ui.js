@@ -186,10 +186,28 @@ export function installStockUi(db){
   if(document.querySelector(".screen.active")?.id!=="entry")return;
   if(form.contains(document.activeElement))document.activeElement.blur();
   $("entryBarcodeMessage").textContent=success+" 次の商品のバーコードをスキャンしてください。";
+  const button=$("startEntryBarcodeButton");
+  const current=()=>signedIn&&!busy&&document.querySelector(".screen.active")?.id==="entry"&&
+   !$("entryPos").value&&!form.elements.qty.value&&$("entryBarcodeCamera").hidden;
   requestAnimationFrame(()=>{
-   if(!signedIn||busy||document.querySelector(".screen.active")?.id!=="entry"||
-      $("entryPos").value||form.elements.qty.value||!$("entryBarcodeCamera").hidden)return;
-   $("startEntryBarcodeButton").scrollIntoView({block:"center",behavior:"auto"});
+   if(!current())return;
+   button.scrollIntoView({block:"center",behavior:"auto"});
+   // Mobile keyboards can finish closing after the first scroll. Correct the
+   // position once if that resize hides the button, unless a new entry starts.
+   const viewport=window.visualViewport;
+   if(!viewport)return;
+   const cleanup=()=>viewport.removeEventListener("resize",adjust);
+   const adjust=()=>{
+    if(!current()||document.activeElement===$("entryPos")||document.activeElement===form.elements.qty){cleanup();return}
+    const rect=button.getBoundingClientRect();
+    const top=Math.max(viewport.offsetTop,document.querySelector(".topbar")?.getBoundingClientRect().bottom||0);
+    if(rect.top<top||rect.bottom>viewport.offsetTop+viewport.height){
+     button.scrollIntoView({block:"center",behavior:"auto"});
+     cleanup();
+    }
+   };
+   viewport.addEventListener("resize",adjust);
+   setTimeout(cleanup,700);
   });
  }
  async function submit(p,quiet=false){

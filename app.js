@@ -550,13 +550,19 @@ document.getElementById("entryDoneButton").addEventListener("click",()=>{
  showScreen("scan",{remember:false});
  void startQrCamera();
 });
-function revealEntryQuantity(){
- const qty=document.getElementById("entryQty");
- // A successful decode hides the camera first. Wait for the smaller layout
- // before scrolling. Some iPhones require a tap to show the numeric keypad.
+function revealEntryQuantity(fromManualInput=false){
+ const qty=document.getElementById("entryQty"),input=document.getElementById("entryPos");
+ const expectedPos=input.value;
+ const current=()=>document.getElementById("entry").classList.contains("active")&&
+  !window.stockBusy&&!window.pickingBusy&&!qty.disabled&&expectedPos&&input.value===expectedPos;
+ if(!current())return;
+ // Keep focus inside the original input event on iOS, where a deferred focus
+ // may not open the numeric keyboard. Decoded scans still wait for layout.
+ if(fromManualInput)qty.focus({preventScroll:true});
  requestAnimationFrame(()=>{
-  if(!document.getElementById("entry").classList.contains("active")||qty.disabled||!document.getElementById("entryPos").value)return;
-  qty.focus({preventScroll:true});
+  if(!current())return;
+  if(!fromManualInput)qty.focus({preventScroll:true});
+  else if(document.activeElement!==qty&&document.activeElement!==input)return;
   qty.closest("label").scrollIntoView({block:"center",behavior:"auto"});
  });
 }
@@ -1036,9 +1042,21 @@ document.getElementById("searchProductButton").addEventListener("click",()=>{
  renderProductResults(matches);
  if(matches.length===1)selectProduct(matches[0][0]);
 });
-document.getElementById("entryPos").addEventListener("input",()=>{
- const pos=document.getElementById("entryPos").value.replace(/\s/g,"");
- document.getElementById("entryProductName").value=productCatalog[pos]?.name||"";
+document.getElementById("entryPos").addEventListener("input",event=>{
+ const pos=event.currentTarget.value.replace(/\s/g,"");
+ const complete=/^[0-9]{13}$/.test(pos);
+ const name=complete&&catalogReady?productCatalog[pos]?.name:"";
+ document.getElementById("entryProductName").value=name||"";
+ if(event.isComposing||!document.getElementById("entry").classList.contains("active")||entryChangeBlocked())return;
+ const message=document.getElementById("entryBarcodeMessage");
+ if(!complete){message.textContent="";return}
+ if(!name){
+  message.textContent=catalogReady?"商品マスタにないPOSです。番号を確認してください。":"商品マスタを読み込み中です。少し待ってPOSを確認してください。";
+  return;
+ }
+ stopBarcodeScanner("entry");
+ message.textContent="商品を確認しました："+name;
+ revealEntryQuantity(true);
 });
 window.stockCatalogLookup=pos=>catalogReady?productCatalog[pos]?.name||null:null;
 loadProductCatalog();
