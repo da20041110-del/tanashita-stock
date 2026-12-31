@@ -187,3 +187,24 @@ test("approved mat and coaster storage thickness counts the entire sellable pack
  const exact={liters:1,label:"梱包",method:"official_package_dimensions"};
  assert.equal(mergeStorageEstimates(new Map([["1104020004419",exact]]),sizes).get("1104020004419"),exact);
 });
+
+
+test("user supplied storage measures apply only to the 26 confirmed product codes",()=>{
+ const refs={"1105120035341":[60,280,60],"1105120035365":[60,280,60],"1105170039061":[200,200,80],"1105170081312":[150,200,20],"1105170081886":[150,200,20],"1106030113303":[70,70,10],"1106030113310":[70,70,10],"1106030113358":[70,70,10],"1106040048824":[140,220,50],"1106040048831":[140,220,50],"1106040048893":[300,350,100],"1106040048916":[300,350,100],"1106040048930":[200,300,40],"1106040048954":[200,300,40],"1106040049050":[140,200,100],"1106040049067":[140,200,100],"1106040049197":[130,270,60],"1106080064037":[130,160,20],"1101080067453":[110,110,80],"1104090021361":[180,120,50],"1104090021422":[180,120,50],"1104090021439":[180,120,50],"1104090021453":[180,120,50],"1104090021460":[180,120,50],"1104090021392":[180,120,50],"1102130129695":[300,300,150]};
+ const rows=table.rows.filter(r=>r.kind==="user_measured_storage");
+ assert.equal(rows.length,26);
+ const master=JSON.parse(fs.readFileSync(new URL("../products.json",import.meta.url)));
+ for(const r of rows){
+  assert.deepEqual([r.widthMm,r.heightMm,r.depthMm],refs[r.pos]);
+  assert.equal(r.sourceTitle,master[r.pos].name.normalize("NFKC").trim().replace(/\s+/g," "));
+  assert.equal(sizes.get(r.pos).liters,refs[r.pos].reduce((a,b)=>a*b,1)/1e6);
+  assert.match(sizes.get(r.pos).label,/実測/);
+  assert.deepEqual(snapshot.rows.find(x=>x[0]===r.pos),[r.pos,sizes.get(r.pos).liters,"店頭実測・収納寸法概算","user_measured_storage"]);
+ }
+ const invalid=structuredClone(table);invalid.rows.find(r=>r.kind==="user_measured_storage").heightMm=999;
+ assert.throws(()=>parseStorageEstimates(invalid),/Invalid measured storage dimensions/);
+ const unapproved=structuredClone(table);const r=unapproved.rows.find(r=>r.kind==="user_measured_storage");r.pos=r.sourcePos="1101090073918";r.sourceUrl="https://francfranc.com/products/"+r.pos;
+ assert.throws(()=>parseStorageEstimates(unapproved),/Invalid measured storage dimensions/);
+ const r0=rows[0];const official={liters:1,label:"梱包",method:"official_package_dimensions"};
+ assert.equal(mergeStorageEstimates(new Map([[r0.pos,official]]),sizes).get(r0.pos),official);
+});
