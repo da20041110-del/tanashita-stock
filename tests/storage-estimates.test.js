@@ -245,3 +245,16 @@ test("reviewed brand listings preserve exact POS, published box vs product dimen
  const bad3=structuredClone(table);bad3.rows.find(r=>r.kind==="brand_exact_package").kind="brand_exact_exterior";
  assert.throws(()=>parseStorageEstimates(bad3),/Invalid reviewed brand dimensions/);
 });
+
+test("exact same-season Arbol gel color variants use the verified rigid product exterior, not a box claim",()=>{
+ const master=JSON.parse(fs.readFileSync(new URL("../products.json",import.meta.url)));
+ const ref=masterColorModel("1105120068684",master["1105120068684"].name);
+ for(const pos of ["1105120068691","1105120068714","1105120068738"]){
+  const r=table.rows.find(r=>r.pos===pos);
+  assert.equal(masterColorModel(pos,master[pos].name).key,ref.key);
+  assert.notEqual(masterColorModel(pos,master[pos].name).color,ref.color);
+  assert.equal(r.sourcePos,"1105120068684");assert.equal(r.kind,"master_model_color");
+  assert.equal(sizes.get(pos).liters,1.2);
+  assert.match(sizes.get(pos).label,/同型・色違い/);
+ }
+});
