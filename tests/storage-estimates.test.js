@@ -227,9 +227,9 @@ test("only the approved flexible bag estimates use 2cm; measured and rigid produ
 });
 
 test("reviewed brand listings preserve exact POS, published box vs product dimensions, and verified precedence",()=>{
- const refs={"1101090073918":[270,25,270],"1101090073932":[220,40,220],"1101090080299":[130,226,226],"1101090080312":[130,226,226],"1101110019193":[75,235,75],"1101110104134":[55,210,55],"1101110104158":[55,210,55],"1101110104226":[75,235,75],"1101110104233":[75,235,75],"1101120108467":[85,94,85]};
+ const refs={"1101090073918":[270,25,270],"1101090073932":[220,40,220],"1101090080299":[130,226,226],"1101090080312":[130,226,226],"1101110019193":[75,235,75],"1101110104134":[55,210,55],"1101110104158":[55,210,55],"1101110104226":[75,235,75],"1101110104233":[75,235,75],"1101120108467":[85,94,85],"1101090076490":[158,82,158],"1101020051870":[8,300,8],"1101020051948":[205,115,220],"1101020044148":[205,118,205]};
  const rows=table.rows.filter(r=>r.kind.startsWith("brand_exact_"));
- assert.equal(rows.length,10);
+ assert.equal(rows.length,14);
  for(const r of rows){
   assert.deepEqual([r.widthMm,r.heightMm,r.depthMm],refs[r.pos]);
   assert.equal(sizes.get(r.pos).liters,refs[r.pos].reduce((a,b)=>a*b,1)/1e6);
@@ -257,4 +257,15 @@ test("exact same-season Arbol gel color variants use the verified rigid product 
   assert.equal(sizes.get(pos).liters,1.2);
   assert.match(sizes.get(pos).label,/同型・色違い/);
  }
+});
+
+
+test("reviewed drying mat color variant matches its verified model and three axes",()=>{
+ const master=JSON.parse(fs.readFileSync(new URL("../products.json",import.meta.url)));
+ const p="1104050014525",source="1104050014532";
+ assert.equal(masterColorModel(p,master[p].name).key,masterColorModel(source,master[source].name).key);
+ const r=table.rows.find(x=>x.pos===p),original=table.rows.find(x=>x.pos===source);
+ assert.equal(r.sourcePos,source);assert.equal(r.kind,"master_model_color");
+ assert.deepEqual([r.widthMm,r.heightMm,r.depthMm],[original.widthMm,original.heightMm,original.depthMm]);
+ assert.equal(sizes.get(p).liters,sizes.get(source).liters);
 });
