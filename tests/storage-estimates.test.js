@@ -225,3 +225,23 @@ test("only the approved flexible bag estimates use 2cm; measured and rigid produ
  const {legacy}=buildCapacityFeed(table);
  assert.equal(legacy.rows.find(r=>r.pos===bag).depthMm,30);
 });
+
+test("reviewed brand listings preserve exact POS, published box vs product dimensions, and verified precedence",()=>{
+ const refs={"1101090073918":[270,25,270],"1101090073932":[220,40,220],"1101090080299":[130,226,226],"1101090080312":[130,226,226],"1101110019193":[75,235,75],"1101110104134":[55,210,55],"1101110104158":[55,210,55],"1101110104226":[75,235,75],"1101110104233":[75,235,75],"1101120108467":[85,94,85]};
+ const rows=table.rows.filter(r=>r.kind.startsWith("brand_exact_"));
+ assert.equal(rows.length,10);
+ for(const r of rows){
+  assert.deepEqual([r.widthMm,r.heightMm,r.depthMm],refs[r.pos]);
+  assert.equal(sizes.get(r.pos).liters,refs[r.pos].reduce((a,b)=>a*b,1)/1e6);
+  assert.match(sizes.get(r.pos).label,r.kind==="brand_exact_package"?/梱包寸法/:/公表外寸/);
+  assert.deepEqual(snapshot.rows.find(x=>x[0]===r.pos),[r.pos,sizes.get(r.pos).liters,sizes.get(r.pos).label,r.kind]);
+  const confirmed={liters:2,label:"梱包",method:"official_package_dimensions"};
+  assert.equal(mergeStorageEstimates(new Map([[r.pos,confirmed]]),sizes).get(r.pos),confirmed);
+ }
+ const bad=structuredClone(table);bad.rows.find(r=>r.kind==="brand_exact_package").sourceUrl="https://example.org/product";
+ assert.throws(()=>parseStorageEstimates(bad),/Invalid exact estimate row/);
+ const bad2=structuredClone(table);bad2.rows.find(r=>r.kind==="brand_exact_package").depthMm=1;
+ assert.throws(()=>parseStorageEstimates(bad2),/Invalid reviewed brand dimensions/);
+ const bad3=structuredClone(table);bad3.rows.find(r=>r.kind==="brand_exact_package").kind="brand_exact_exterior";
+ assert.throws(()=>parseStorageEstimates(bad3),/Invalid reviewed brand dimensions/);
+});
