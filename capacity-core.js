@@ -268,6 +268,12 @@ export function parseStorageEstimates(data){
       const ref=r.sourcePos==="1106010030545"?[370,410,3]:r.sourcePos==="1106010032167"?[330,400,120]:null;
       if(!ref||r.pos===r.sourcePos||!r.pos.startsWith("110601")||!/ロゴトート/.test(r.sourceTitle)||
           r.widthMm!==ref[0]||r.heightMm!==ref[1]||r.sourceDepthMm!==ref[2]||r.depthMm!==30)throw Error("Invalid reference bag");
+    }else if(r.kind==="user_measured_storage"){
+      // Measured packed/ folded dimensions for explicitly approved exact POS.
+      // The link identifies the product; it is not the source of these measurements.
+      const ref={"1105120035341":[60,280,60],"1105120035365":[60,280,60],"1105170039061":[200,200,80],"1105170081312":[150,200,20],"1105170081886":[150,200,20],"1106030113303":[70,70,10],"1106030113310":[70,70,10],"1106030113358":[70,70,10],"1106040048824":[140,220,50],"1106040048831":[140,220,50],"1106040048893":[300,350,100],"1106040048916":[300,350,100],"1106040048930":[200,300,40],"1106040048954":[200,300,40],"1106040049050":[140,200,100],"1106040049067":[140,200,100],"1106040049197":[130,270,60],"1106080064037":[130,160,20],"1101080067453":[110,110,80],"1104090021361":[180,120,50],"1104090021422":[180,120,50],"1104090021439":[180,120,50],"1104090021453":[180,120,50],"1104090021460":[180,120,50],"1104090021392":[180,120,50],"1102130129695":[300,300,150]}[r.pos];
+      if(!ref||r.pos!==r.sourcePos||r.sourceDepthMm!==r.depthMm||
+         r.widthMm!==ref[0]||r.heightMm!==ref[1]||r.depthMm!==ref[2])throw Error("Invalid measured storage dimensions");
     }else if(r.kind==="user_approved_flat_thickness"){
       // Exact public face dimensions, approved per-piece thickness only.
       // Set rows use total thickness for the whole sellable pack (2/4 pcs).
@@ -300,6 +306,7 @@ export function parseStorageEstimates(data){
        r.kind==="master_model_initial"?"同型イニシャル違いの参考概算":
        r.kind==="master_model_color"?"商品名同型・色違いの参考概算":
        r.kind==="reference_flat_bag"?"ロゴトート同サイズ参考概算（収納厚3cm）":
+       r.kind==="user_measured_storage"?"店頭実測・収納寸法概算":
        r.kind==="user_approved_flat_thickness"?(r.pos.startsWith("110402")?"ランチマット1枚1mm指定概算":"コースター厚2mm指定概算"):
        r.kind==="contained_ecobag_dimensions"?"チャーム収納時の外寸概算":
        r.kind==="user_approved_mirror_thickness"?"ミラー収納厚1cm指定概算":
