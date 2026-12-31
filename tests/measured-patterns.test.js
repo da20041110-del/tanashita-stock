@@ -116,3 +116,18 @@ test('data-only edits refresh without a code reload and invalid feed retains pri
  assert.equal(sizeForItem(third.index,bath,third.patterns,lookup).liters,sizeForItem(second.index,bath,second.patterns,lookup).liters);
  assert.equal(reads,3);
 });
+
+test('approved folded full apron pattern covers the six named models, not bulky or set variants',()=>{
+ const approved=['1104080004534','1104080004541','1104080006842','1104080006859','1104080017015','1104080017046','1104080092005','1104080103701'];
+ for(const pos of approved){
+  const result=size(pos,lookup(pos));
+  assert.equal(result?.pattern,'apron_folded',pos);
+  assert.equal(result.liters,0.874);
+ }
+ assert.equal(size('1104080017015','シルエ フルエプロン 2枚セット'),null);
+ assert.equal(size('1104080017015','シルエ キルト フルエプロン'),null);
+ assert.equal(size('1104080017015','シルエ フルエプロン キッズ'),null);
+ assert.equal(size('1104080016995',lookup('1104080016995')),null);
+ const official={liters:2,label:'梱包',method:'official_package_dimensions'};
+ assert.equal(sizeForItem(new Map([[approved[0],official]]),approved[0],patterns,lookup),official);
+});
