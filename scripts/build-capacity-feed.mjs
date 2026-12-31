@@ -11,6 +11,9 @@ export function buildCapacityFeed(table){
  assert.deepEqual(parseStorageSnapshot(snapshot),index);
  const legacy={version:1,rows:table.rows.flatMap(r=>{
   if(["flat_bag_30mm","same_model_color"].includes(r.kind))return [r];
+  // Old v1 clients only understand the previous 30 mm flat-bag kind.
+  // Keep their prior coverage until they load the v2/current app.
+  if(r.kind==="flat_bag_20mm")return [{...r,kind:"flat_bag_30mm",depthMm:30}];
   // Older labels say "same model / color exterior approximation". Preserve
   // only evidence whose meaning matches that contract, not known individual
   // dimensions or broader category reference estimates with different labels.

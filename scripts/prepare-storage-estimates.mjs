@@ -25,7 +25,7 @@ const pack=(pos,source,kind,d)=>({pos,sourcePos:source.pos,sourceUrl:source.sour
 for(const [pos,r] of observed){
  const bag=flatBagDimensions(r);
  if(bag){
-  bagSources.set(pos,pack(pos,r,"flat_bag_30mm",bag));
+  bagSources.set(pos,pack(pos,r,"flat_bag_20mm",bag));
   if(!baseline.has(pos))estimates.set(pos,bagSources.get(pos));
  }
  const shape=shapeExteriorDimensions(r);
@@ -80,10 +80,10 @@ for(const [size,targets] of Object.entries(referenceTargets)){
  for(const pos of targets){
   const title=master[pos]?.name?.normalize("NFKC");
   assert.ok(exactPos(pos)&&/ロゴトート/.test(title)&&new RegExp("\\b"+size+"\\s*(?:[A-Z]{1,4})$").test(title.trim()),pos);
-  if(!baseline.has(pos)&&!estimates.has(pos))estimates.set(pos,{...ref,pos,kind:"reference_flat_bag"});
+  if(!baseline.has(pos)&&!estimates.has(pos))estimates.set(pos,{...ref,pos,kind:"reference_flat_bag_20mm"});
  }
 }
 const result={version:1,rows:[...estimates.values()].sort((a,b)=>a.pos.localeCompare(b.pos))};
 parseStorageEstimates(result);
 fs.writeFileSync("data/storage-estimates.json",'{\n  "version": 1,\n  "rows": [\n'+result.rows.map(row=>"    "+JSON.stringify(row)).join(",\n")+"\n  ]\n}\n");
-console.log({flatBags:result.rows.filter(r=>r.kind==="flat_bag_30mm").length,sameModelVariants:result.rows.filter(r=>r.kind==="same_model_color").length,shapeExteriors:result.rows.filter(r=>r.kind==="shape_exterior_3d").length,reviewedExteriors:result.rows.filter(r=>r.kind==="reviewed_exterior_3d").length,referenceTotes:result.rows.filter(r=>r.kind==="reference_flat_bag").length});
+console.log({flatBags:result.rows.filter(r=>r.kind==="flat_bag_20mm").length,sameModelVariants:result.rows.filter(r=>r.kind==="same_model_color").length,shapeExteriors:result.rows.filter(r=>r.kind==="shape_exterior_3d").length,reviewedExteriors:result.rows.filter(r=>r.kind==="reviewed_exterior_3d").length,referenceTotes:result.rows.filter(r=>r.kind==="reference_flat_bag_20mm").length});

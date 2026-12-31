@@ -44,7 +44,7 @@ test("fresh client can use precached release data on public network failure",asy
   globalThis.location={href:"https://test.invalid/tanashita-stock/"};
   globalThis.caches={match:async u=>String(u).endsWith("map-sizes-20261222.json")?new Response(bytes):String(u).endsWith("storage-estimates-v2.json")?Response.json(snapshot):undefined};
   const data=await createSizeRefresh(async()=>{throw Error("offline")},Date.now,60000,null)();
-  assert.equal(data.estimatesLatest,false);assert.equal(data.index.get("1106010031122").liters,3.96);
+  assert.equal(data.estimatesLatest,false);assert.equal(data.index.get("1106010031122").liters,2.64);
   assert.equal(data.index.get("1106010032266").liters,3.42);
  }finally{for(const [k,v] of Object.entries(before)){if(v===undefined)delete globalThis[k];else globalThis[k]=v}}
 });

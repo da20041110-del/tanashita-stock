@@ -18,7 +18,7 @@ for(const r of [...old.rows,...latest.rows,...increment.rows]){
 const table=new Map(oldTable.rows.map(x=>[x.pos,x]));
 function evidence(r){
  let d=explicitStorageDimensions(r);if(d)return {kind:"archive_exact_geometry",d};
- d=flatBagDimensions(r);if(d)return {kind:"flat_bag_30mm",d};
+ d=flatBagDimensions(r);if(d)return {kind:"flat_bag_20mm",d};
  d=shapeExteriorDimensions(r);if(d)return {kind:"shape_exterior_3d",d};
  d=reviewedExteriorDimensions(r);if(d)return {kind:"reviewed_exterior_3d",d};
  const row={...r,status:"calculated",freshness:"current"};
