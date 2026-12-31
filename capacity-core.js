@@ -34,7 +34,7 @@ export function reason(row){
 }
 
 // User-approved storage estimate: a flexible bag laid flat occupies its
-// published width × body height × 30 mm. Do not apply to structured bags,
+// published width × body height × 20 mm. Do not apply to structured bags,
 // heavily padded bags, travel/luggage, accessories or deep gussets.
 export function flatBagDimensions(row){
   const title=String(row?.title||"").normalize("NFKC"),material=String(row?.material||"").normalize("NFKC"),text=String(row?.sizeText||"").normalize("NFKC");
@@ -53,14 +53,14 @@ export function flatBagDimensions(row){
   }
   if(![w,h].every(n=>Number.isFinite(n)&&n>=80&&n<=800)||
      d!==null&&(!Number.isFinite(d)||d<0||d>150))return null;
-  return {widthMm:w,heightMm:h,sourceDepthMm:d,depthMm:30};
+  return {widthMm:w,heightMm:h,sourceDepthMm:d,depthMm:20};
 }
 function estimatedBag(row){
   const d=flatBagDimensions(row);
   if(!d)return null;
-  return {liters:d.widthMm*d.heightMm*30/1e6,label:"バッグ収納厚3cm概算",method:"flat_bag_30mm"};
+  return {liters:d.widthMm*d.heightMm*d.depthMm/1e6,label:"バッグ収納厚2cm概算",method:"flat_bag_20mm"};
 }
-// Shape-holding bags and pouches do not use the flat 30 mm approximation.
+// Shape-holding bags and pouches do not use the flat 20 mm approximation.
 // Use actual published 3-axis product geometry conservatively, even when
 // an older pipeline inferred folded thickness instead of the exterior.
 export function shapeExteriorDimensions(row){
@@ -248,9 +248,9 @@ export function parseStorageEstimates(data){
       typeof r.sourceTitle!=="string"||!r.sourceTitle.trim()||r.sourceTitle.length>250||
       !Number.isFinite(Date.parse(r.checkedAt))||Date.parse(r.checkedAt)<=0||Date.parse(r.checkedAt)>Date.now()+60000||
       ![r.widthMm,r.heightMm,r.depthMm].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=(r.kind==="reviewed_exterior_3d"?3000:1000)))throw Error("Invalid exact estimate row");
-    const bag=r.kind==="flat_bag_30mm";
+    const bag=["flat_bag_20mm","flat_bag_30mm"].includes(r.kind);
     if(bag){
-      if(r.depthMm!==30||r.widthMm<80||r.heightMm<80||r.widthMm>800||r.heightMm>800||
+      if(r.depthMm!==(r.kind==="flat_bag_20mm"?20:30)||r.widthMm<80||r.heightMm<80||r.widthMm>800||r.heightMm>800||
          r.sourceDepthMm!==null&&(!Number.isFinite(r.sourceDepthMm)||r.sourceDepthMm<0||r.sourceDepthMm>150))throw Error("Invalid bag estimate");
     }else if(r.kind==="archive_exact_geometry"){
       if(r.pos!==r.sourcePos||r.sourceDepthMm!==r.depthMm)throw Error("Invalid archived geometry");
@@ -264,10 +264,10 @@ export function parseStorageEstimates(data){
          r.widthMm!==115||r.depthMm!==87||r.heightMm!==107||r.sourceDepthMm!==87)throw Error("Invalid initial mug reference");
     }else if(r.kind==="master_model_color"){
       if(r.pos===r.sourcePos||r.pos.slice(0,6)!==r.sourcePos.slice(0,6)||r.sourceDepthMm!==r.depthMm)throw Error("Invalid master color reference");
-    }else if(r.kind==="reference_flat_bag"){
+    }else if(["reference_flat_bag","reference_flat_bag_20mm"].includes(r.kind)){
       const ref=r.sourcePos==="1106010030545"?[370,410,3]:r.sourcePos==="1106010032167"?[330,400,120]:null;
       if(!ref||r.pos===r.sourcePos||!r.pos.startsWith("110601")||!/ロゴトート/.test(r.sourceTitle)||
-          r.widthMm!==ref[0]||r.heightMm!==ref[1]||r.sourceDepthMm!==ref[2]||r.depthMm!==30)throw Error("Invalid reference bag");
+          r.widthMm!==ref[0]||r.heightMm!==ref[1]||r.sourceDepthMm!==ref[2]||r.depthMm!==(r.kind==="reference_flat_bag_20mm"?20:30))throw Error("Invalid reference bag");
     }else if(r.kind==="user_measured_storage"){
       // Measured packed/ folded dimensions for explicitly approved exact POS.
       // The link identifies the product; it is not the source of these measurements.
@@ -300,12 +300,13 @@ export function parseStorageEstimates(data){
       if(r.sourceDepthMm!==r.depthMm||![r.widthMm,r.heightMm,r.depthMm].every(n=>n>=20&&n<=800)||!/ポーチ|メイクバッグ|スクエアバッグ/.test(r.sourceTitle))throw Error("Invalid exterior estimate");
     }else if(r.kind!=="same_model_color"||r.pos===r.sourcePos||r.sourceDepthMm!==r.depthMm)throw Error("Invalid color estimate");
     out.set(r.pos,{liters:r.widthMm*r.heightMm*r.depthMm/1e6,
-      label:bag?"バッグ収納厚3cm概算"+(r.pos!==r.sourcePos?"（同型）":""):
+      label:bag?(r.kind==="flat_bag_20mm"?"バッグ収納厚2cm概算":"バッグ収納厚3cm概算")+(r.pos!==r.sourcePos?"（同型）":""):
        r.kind==="archive_exact_geometry"?"取得済み公表寸法の概算":
        r.kind==="barrot_cotton_thickness"?"同シリーズ公表布厚参考概算":
        r.kind==="master_model_initial"?"同型イニシャル違いの参考概算":
        r.kind==="master_model_color"?"商品名同型・色違いの参考概算":
        r.kind==="reference_flat_bag"?"ロゴトート同サイズ参考概算（収納厚3cm）":
+       r.kind==="reference_flat_bag_20mm"?"ロゴトート同サイズ参考概算（収納厚2cm）":
        r.kind==="user_measured_storage"?"店頭実測・収納寸法概算":
        r.kind==="user_approved_flat_thickness"?(r.pos.startsWith("110402")?"ランチマット1枚1mm指定概算":"コースター厚2mm指定概算"):
        r.kind==="contained_ecobag_dimensions"?"チャーム収納時の外寸概算":
