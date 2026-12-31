@@ -239,12 +239,87 @@ export function masterColorModel(pos,name){
 }
 // Separate exact-POS estimates. Real individual measurements win. A color-only
 // variant can use a verified same-model reference, labelled as an estimate.
+// Exact-POS evidence from the brand's own published Rakuten Fashion listings
+// and Francfranc Hong Kong. No general external URL allowance and no variant inference.
+const reviewedBrandDimensions = {
+  "1101090073918": [
+    "https://brandavenue.rakuten.co.jp/item/MC6473/",
+    270,
+    25,
+    270,
+    "brand_exact_exterior"
+  ],
+  "1101090073932": [
+    "https://brandavenue.rakuten.co.jp/item/MC6478/",
+    220,
+    40,
+    220,
+    "brand_exact_exterior"
+  ],
+  "1101090080299": [
+    "https://brandavenue.rakuten.co.jp/item/RD1087/",
+    130,
+    226,
+    226,
+    "brand_exact_package"
+  ],
+  "1101090080312": [
+    "https://brandavenue.rakuten.co.jp/item/RD1042/",
+    130,
+    226,
+    226,
+    "brand_exact_package"
+  ],
+  "1101110019193": [
+    "https://hk.francfranc.net/collections/gift-ideas/products/1101110019193",
+    75,
+    235,
+    75,
+    "brand_exact_package"
+  ],
+  "1101110104134": [
+    "https://brandavenue.rakuten.co.jp/item/QZ6462/",
+    55,
+    210,
+    55,
+    "brand_exact_package"
+  ],
+  "1101110104158": [
+    "https://brandavenue.rakuten.co.jp/item/QZ6351/",
+    55,
+    210,
+    55,
+    "brand_exact_package"
+  ],
+  "1101110104226": [
+    "https://brandavenue.rakuten.co.jp/item/QZ6368/",
+    75,
+    235,
+    75,
+    "brand_exact_package"
+  ],
+  "1101110104233": [
+    "https://hk.francfranc.net/collections/selected-ceramic-surprise/products/1101110104233",
+    75,
+    235,
+    75,
+    "brand_exact_package"
+  ],
+  "1101120108467": [
+    "https://hk.francfranc.net/collections/focus-items/products/1101120108467",
+    85,
+    94,
+    85,
+    "brand_exact_exterior"
+  ]
+};
 export function parseStorageEstimates(data){
   if(!exactKeys(data,["version","rows"])||data.version!==1||!Array.isArray(data.rows)||data.rows.length>5000)throw Error("Invalid storage estimates");
   const out=new Map();
   for(const r of data.rows){
     if(!exactKeys(r,["pos","sourcePos","sourceUrl","sourceTitle","checkedAt","kind","widthMm","heightMm","depthMm","sourceDepthMm"])||
-      !validPos(r.pos)||!validPos(r.sourcePos)||out.has(r.pos)||r.sourceUrl!=="https://francfranc.com/products/"+r.sourcePos||
+      !validPos(r.pos)||!validPos(r.sourcePos)||out.has(r.pos)||
+      r.sourceUrl!==(["brand_exact_package","brand_exact_exterior"].includes(r.kind)?reviewedBrandDimensions[r.pos]?.[0]:"https://francfranc.com/products/"+r.sourcePos)||
       typeof r.sourceTitle!=="string"||!r.sourceTitle.trim()||r.sourceTitle.length>250||
       !Number.isFinite(Date.parse(r.checkedAt))||Date.parse(r.checkedAt)<=0||Date.parse(r.checkedAt)>Date.now()+60000||
       ![r.widthMm,r.heightMm,r.depthMm].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=(r.kind==="reviewed_exterior_3d"?3000:1000)))throw Error("Invalid exact estimate row");
@@ -252,6 +327,10 @@ export function parseStorageEstimates(data){
     if(bag){
       if(r.depthMm!==(r.kind==="flat_bag_20mm"?20:30)||r.widthMm<80||r.heightMm<80||r.widthMm>800||r.heightMm>800||
          r.sourceDepthMm!==null&&(!Number.isFinite(r.sourceDepthMm)||r.sourceDepthMm<0||r.sourceDepthMm>150))throw Error("Invalid bag estimate");
+    }else if(["brand_exact_package","brand_exact_exterior"].includes(r.kind)){
+      const ref=reviewedBrandDimensions[r.pos];
+      if(!ref||r.pos!==r.sourcePos||r.kind!==ref[4]||r.sourceDepthMm!==r.depthMm||
+         r.widthMm!==ref[1]||r.heightMm!==ref[2]||r.depthMm!==ref[3])throw Error("Invalid reviewed brand dimensions");
     }else if(r.kind==="archive_exact_geometry"){
       if(r.pos!==r.sourcePos||r.sourceDepthMm!==r.depthMm)throw Error("Invalid archived geometry");
     }else if(r.kind==="barrot_cotton_thickness"){
@@ -302,6 +381,8 @@ export function parseStorageEstimates(data){
     out.set(r.pos,{liters:r.widthMm*r.heightMm*r.depthMm/1e6,
       label:bag?(r.kind==="flat_bag_20mm"?"バッグ収納厚2cm概算":"バッグ収納厚3cm概算")+(r.pos!==r.sourcePos?"（同型）":""):
        r.kind==="archive_exact_geometry"?"取得済み公表寸法の概算":
+       r.kind==="brand_exact_package"?"ブランド公表梱包寸法の概算":
+       r.kind==="brand_exact_exterior"?"ブランド公表外寸の概算":
        r.kind==="barrot_cotton_thickness"?"同シリーズ公表布厚参考概算":
        r.kind==="master_model_initial"?"同型イニシャル違いの参考概算":
        r.kind==="master_model_color"?"商品名同型・色違いの参考概算":
