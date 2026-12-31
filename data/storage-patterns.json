@@ -419,6 +419,45 @@
       },
       "source": "store_measured_category_pattern",
       "measuredOn": "2026-12-25"
+    },
+    {
+      "key": "apron_folded",
+      "label": "フルエプロン（折り畳み）",
+      "names": [
+        "ボタニカルコットンフルエプロン",
+        "ダスティーフラワーコットンフルエプロン",
+        "ルランフルエプロン",
+        "シルエフルエプロン",
+        "リリアフルエプロン",
+        "ブリムフルエプロン"
+      ],
+      "posPrefixes": [
+        "110408"
+      ],
+      "excludeTerms": [
+        "セット",
+        "詰合",
+        "詰め合わせ",
+        "キッズ",
+        "子供用",
+        "子ども用",
+        "厚手",
+        "キルト",
+        "パイル",
+        "ツイード",
+        "ボア",
+        "中わた",
+        "中綿",
+        "持ち運び",
+        "2WAY"
+      ],
+      "dimensionsCm": {
+        "width": 19,
+        "height": 23,
+        "depth": 2
+      },
+      "source": "store_measured_category_pattern",
+      "measuredOn": "2026-12-31"
     }
   ]
 }
