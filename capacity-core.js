@@ -242,6 +242,9 @@ export function masterColorModel(pos,name){
 // Exact-POS evidence from the brand's own published Rakuten Fashion listings
 // and Francfranc Hong Kong. No general external URL allowance and no variant inference.
 const reviewedBrandDimensions = {
+  "1101080067484": ["https://brandavenue.rakuten.co.jp/item/SN1957/?s-id=brn_ranking_list", 109, 79, 109, "brand_exact_exterior"],
+  "1101080067477": ["https://brandavenue.rakuten.co.jp/item/SN2016/?s-id=brn_ranking_list", 109, 79, 109, "brand_exact_exterior"],
+  "1101090082484": ["https://hk.francfranc.net/collections/kitchen-tableware/products/1101090082484", 108, 162, 83, "brand_exact_package"],
   "1104050014570": ["https://hk.francfranc.net/products/1104050014570", 460, 10, 230, "brand_exact_exterior"],
   "1105060145001": ["https://hk.francfranc.net/collections/beauty-fragrance/products/1105060145001", 39, 165, 39, "brand_exact_exterior"],
 
